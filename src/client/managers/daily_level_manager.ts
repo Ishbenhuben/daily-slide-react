@@ -1,5 +1,6 @@
 import { BoardData } from '../models/board_data';
 import { Level } from './game_manager';
+import { DEFAULT_LEVEL_PARS } from '../../shared/api';
 
 const CHALLENGE_GAME_COLORS: readonly number[] = [
   0xFFC21A, 0xE8364A, 0x2D63E0, 0x16B364,
@@ -50,13 +51,15 @@ export class DailyLevelManager {
         4,
         4,
         standardColors,
-        standardRandom
+        standardRandom,
+        DEFAULT_LEVEL_PARS.standard
       ),
       challenge: this.createRandomLevel(
         5,
         5,
         CHALLENGE_GAME_COLORS,
-        createSeededRandom(`${day}:challenge`)
+        createSeededRandom(`${day}:challenge`),
+        DEFAULT_LEVEL_PARS.challenge
       ),
     };
   }
@@ -65,9 +68,13 @@ export class DailyLevelManager {
     columns: number,
     rows: number,
     colors: readonly number[],
-    random: () => number
+    random: () => number,
+    par: number
   ): Level {
-    return new Level(new BoardData(columns, rows, colors, undefined, random));
+    return new Level(
+      new BoardData(columns, rows, colors, undefined, random),
+      par
+    );
   }
 }
 

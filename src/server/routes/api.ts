@@ -4,11 +4,15 @@ import type {
   DecrementResponse,
   IncrementResponse,
   InitResponse,
+  LevelParResponse,
   LeaderboardMode,
   LeaderboardResponse,
+  StreakResponse,
   SubmitLeaderboardScoreResponse,
 } from '../../shared/api';
+import { DEFAULT_LEVEL_PARS } from '../../shared/api';
 import { getPostPuzzleDate } from '../../shared/post_puzzle_date';
+import { calculateStreak, getUtcDayNumber } from '../../shared/streak';
 
 type ErrorResponse = {
   status: 'error';
@@ -122,6 +126,50 @@ api.get('/leaderboard', async (c) => {
   }
 });
 
+api.get('/par', async (c) => {
+  const mode = c.req.query('mode');
+  if (!isLeaderboardMode(mode)) {
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'A valid level mode is required' },
+      400
+    );
+  }
+
+  const day =
+    getPostPuzzleDate(context.postData?.puzzleDate) ?? getCurrentUtcDay();
+  try {
+    const par = await readPar(day, mode);
+    return c.json<LevelParResponse>({ day, mode, par });
+  } catch (error) {
+    console.error(`Par read failed for ${day}/${mode}:`, error);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Unable to load the level par' },
+      500
+    );
+  }
+});
+
+api.get('/streak', async (c) => {
+  const { userId } = context;
+  if (!userId) {
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Sign in to view your streak' },
+      401
+    );
+  }
+
+  try {
+    const streak = await readStreak(userId, getCurrentUtcDay());
+    return c.json<StreakResponse>(streak);
+  } catch (error) {
+    console.error('Streak read failed:', error);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Unable to load your streak' },
+      500
+    );
+  }
+});
+
 api.post('/leaderboard', async (c) => {
   const { userId } = context;
   if (!userId) {
@@ -167,8 +215,8 @@ api.post('/leaderboard', async (c) => {
     );
   }
 
-  const day =
-    getPostPuzzleDate(context.postData?.puzzleDate) ?? getCurrentUtcDay();
+  const postPuzzleDate = getPostPuzzleDate(context.postData?.puzzleDate);
+  const day = postPuzzleDate ?? getCurrentUtcDay();
   const key = getLeaderboardKey(day, mode);
   const usernamesKey = `${key}:usernames`;
 
@@ -191,11 +239,14 @@ api.post('/leaderboard', async (c) => {
       redis.expire(usernamesKey, LEADERBOARD_TTL_SECONDS),
     ]);
 
+    const par = await recordLevelCompletion(day, mode, userId, moves);
+    await recordPuzzleCompletion(userId, postPuzzleDate);
     const leaderboard = await readLeaderboard(mode, day);
     return c.json<SubmitLeaderboardScoreResponse>({
       ...leaderboard,
       bestScore,
       isPersonalBest,
+      par,
     });
   } catch (error) {
     console.error(`Leaderboard submission failed for ${day}/${mode}:`, error);
@@ -216,6 +267,159 @@ function getCurrentUtcDay(): string {
 
 function getLeaderboardKey(day: string, mode: LeaderboardMode): string {
   return `leaderboard:v1:${day}:${mode}`;
+}
+
+function getStreakKey(userId: string): string {
+  return `streak:v1:${userId}:completed-days`;
+}
+
+function getParKey(day: string, mode: LeaderboardMode): string {
+  return `level-par:v1:${day}:${mode}`;
+}
+
+async function readPar(day: string, mode: LeaderboardMode): Promise<number> {
+  const key = getParKey(day, mode);
+  const values = await redis.hGetAll(key);
+  if (Object.keys(values).length === 0) {
+    return DEFAULT_LEVEL_PARS[mode];
+  }
+
+  const { count: countValue, total: totalValue, par: parValue } = values;
+  if (
+    countValue === undefined ||
+    totalValue === undefined ||
+    parValue === undefined
+  ) {
+    throw new Error(`Par aggregate is invalid for ${day}/${mode}`);
+  }
+
+  const count = parseStoredCount(countValue, day, mode);
+  const total = parseStoredCount(totalValue, day, mode);
+  if (count < 1 || total < 1) {
+    throw new Error(`Par aggregate is invalid for ${day}/${mode}`);
+  }
+
+  return parseStoredPar(parValue, day, mode);
+}
+
+async function recordLevelCompletion(
+  day: string,
+  mode: LeaderboardMode,
+  userId: string,
+  moves: number
+): Promise<number> {
+  const key = getParKey(day, mode);
+  const playerField = `player:${userId}`;
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const transaction = await redis.watch(key);
+    const values = await redis.hGetAll(key);
+    // Old per-completion records mean this player has already contributed.
+    const hasLegacyRun = Object.keys(values).some((field) =>
+      field.startsWith(`run:${userId}:`)
+    );
+    if (values[playerField] !== undefined || hasLegacyRun) {
+      await transaction.unwatch();
+      return readPar(day, mode);
+    }
+
+    const { count: countValue, total: totalValue, par: parValue } = values;
+    const isEmpty = Object.keys(values).length === 0;
+    if (
+      !isEmpty &&
+      (countValue === undefined ||
+        totalValue === undefined ||
+        parValue === undefined)
+    ) {
+      await transaction.unwatch();
+      throw new Error(`Par aggregate is incomplete for ${day}/${mode}`);
+    }
+
+    const count = isEmpty ? 0 : parseStoredCount(countValue, day, mode);
+    const total = isEmpty ? 0 : parseStoredCount(totalValue, day, mode);
+    const nextCount = count + 1;
+    const nextPar = Math.round((total + moves) / nextCount);
+
+    await transaction.multi();
+    await transaction.hSet(key, {
+      [playerField]: String(moves),
+      par: String(nextPar),
+    });
+    await transaction.hIncrBy(key, 'total', moves);
+    await transaction.hIncrBy(key, 'count', 1);
+    await transaction.expire(key, LEADERBOARD_TTL_SECONDS);
+    const results = await transaction.exec();
+    if (results.length > 0) {
+      return nextPar;
+    }
+  }
+
+  throw new Error(`Par update conflicted repeatedly for ${day}/${mode}`);
+}
+
+function parseStoredCount(
+  value: string | undefined,
+  day: string,
+  mode: LeaderboardMode
+): number {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw new Error(`Stored par aggregate is invalid for ${day}/${mode}`);
+  }
+  return parsed;
+}
+
+function parseStoredPar(
+  value: string,
+  day: string,
+  mode: LeaderboardMode
+): number {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    throw new Error(`Stored par is invalid for ${day}/${mode}`);
+  }
+  return parsed;
+}
+
+async function recordPuzzleCompletion(
+  userId: string,
+  puzzleDay: string | undefined
+): Promise<void> {
+  if (!puzzleDay || puzzleDay !== getCurrentUtcDay()) {
+    return;
+  }
+
+  await redis.zAdd(getStreakKey(userId), {
+    member: puzzleDay,
+    score: getUtcDayNumber(puzzleDay),
+  });
+}
+
+async function readStreak(
+  userId: string,
+  today: string
+): Promise<StreakResponse> {
+  const completedDays = await redis.zRange(getStreakKey(userId), 0, -1, {
+    by: 'rank',
+  });
+  const todayNumber = getUtcDayNumber(today);
+  const weekday = new Date(`${today}T00:00:00.000Z`).getUTCDay();
+  const sundayNumber = todayNumber - weekday;
+  const completedDaysThisWeek = completedDays
+    .map(({ member }) => member)
+    .filter((day) => {
+      const dayNumber = getUtcDayNumber(day);
+      return dayNumber >= sundayNumber && dayNumber <= sundayNumber + 6;
+    });
+
+  return {
+    ...calculateStreak(
+      completedDays.map(({ member }) => member),
+      today
+    ),
+    today,
+    completedDaysThisWeek,
+  };
 }
 
 async function readLeaderboard(

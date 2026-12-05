@@ -39,7 +39,13 @@ export function createGameScreen(
   const screen = createElement('div', 'screen game-screen');
 
   let swipeCount = 0;
-  const swipeCountLabel = createElement('p', 'swipe-count', 'Swipes: 0');
+  const formatSwipeCount = (): string =>
+    `Swipes: ${swipeCount} · Par: ${level.par}`;
+  const swipeCountLabel = createElement(
+    'p',
+    'swipe-count',
+    formatSwipeCount()
+  );
   screen.append(swipeCountLabel, createBackButton(onBackToMenu));
 
   // Icon buttons in the back button's row, right-aligned with the same margin.
@@ -109,6 +115,8 @@ export function createGameScreen(
             return;
           }
 
+          level.par = response.par;
+          swipeCountLabel.textContent = formatSwipeCount();
           leaderboardPanel.summary.textContent = response.isPersonalBest
             ? `New personal best: ${response.bestScore} moves`
             : `Best score: ${response.bestScore} moves`;
@@ -136,12 +144,12 @@ export function createGameScreen(
     setControlsEnabled,
     (delta) => {
       swipeCount += delta;
-      swipeCountLabel.textContent = `Swipes: ${swipeCount}`;
+      swipeCountLabel.textContent = formatSwipeCount();
     }
   );
   const resetGameProgress = (): void => {
     swipeCount = 0;
-    swipeCountLabel.textContent = 'Swipes: 0';
+    swipeCountLabel.textContent = formatSwipeCount();
     satisfiedGoalIndices.clear();
     targetBoardsRow.resetSatisfiedGoals();
     leaderboardSubmitted = false;

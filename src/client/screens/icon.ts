@@ -3,6 +3,8 @@ import { createElement } from './dom';
 // Official SVG icons (src/client/assets/icons). `?no-inline` keeps them as
 // separate files.
 export const ICONS = {
+  chevron: new URL('../assets/icons/chevron.svg?no-inline', import.meta.url)
+    .href,
   close: new URL('../assets/icons/close.svg?no-inline', import.meta.url).href,
   leaderboard: new URL(
     '../assets/icons/leaderboard.svg?no-inline',
