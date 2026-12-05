@@ -137,6 +137,7 @@ if (!reducedMotion.matches) {
         tile.element.remove();
       }
       positionTiles();
+      window.setTimeout(moveBoard, 30 + Math.random() * 650);
     };
     const step = (now: number): void => {
       if (!backgroundBoard.isConnected) {
@@ -159,7 +160,6 @@ if (!reducedMotion.matches) {
     };
 
     requestAnimationFrame(step);
-    window.setTimeout(moveBoard, 650 + Math.random() * 650);
   };
 
   window.setTimeout(moveBoard, 700);
