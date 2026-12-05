@@ -246,105 +246,302 @@ button {
   font-weight: 500;
 }
 
-/* Leaderboard */
+/* Leaderboard: header, mode tabs, a scrolling body (histogram + ranking)
+   and the player's own rank pinned at the bottom. */
+
+.leaderboard-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 24px 20px;
+  /* Above the screen it rises over. */
+  z-index: 1;
+  background: var(--color-background);
+}
+
+.leaderboard-header {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+}
+
+.leaderboard-header .back-button {
+  position: static;
+}
+
+.leaderboard-header .icon-button {
+  border: 0;
+}
+
+.leaderboard-heading {
+  text-align: center;
+  line-height: 1.25;
+}
 
 .leaderboard-title {
-  position: absolute;
-  top: 54px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-size: 30px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
-.mode-tabs {
-  position: absolute;
-  top: 112px;
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: center;
-  gap: 12px;
+.leaderboard-subtitle {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.mode-tab {
-  width: min(140px, max(100px, (100cqw - 48px) / 2));
-  height: 48px;
+.segmented-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #ebe3d4;
+}
+
+.segmented-tab {
+  height: 36px;
   border: 0;
   border-radius: 10px;
-  background: #6b7280;
-  color: #ffffff;
-  font-size: 18px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 200ms ease-out,
+    color 200ms ease-out;
+}
+
+.segmented-tab.is-selected {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.leaderboard-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* Room for bars to grow without clipping. */
+  padding-top: 4px;
+}
+
+.leaderboard-message {
+  margin-top: 40px;
+  color: var(--color-text-muted);
+  font-size: 15px;
+  text-align: center;
+}
+
+.leaderboard-retry {
+  display: block;
+  margin: 12px auto 0;
+  padding: 8px 20px;
+  border: 1px solid #ddd6c8;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.35);
+  font-size: 15px;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.mode-tab.is-selected {
-  background: var(--selected-color);
+/* Histogram of the best scores */
+
+.histogram {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 20px;
 }
 
-.day-label {
-  position: absolute;
-  top: 178px;
-  left: 0;
-  right: 0;
-  text-align: center;
+.histogram-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.histogram-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.histogram-crown {
+  display: block;
+  /* Sits just above the avatar. */
+  margin-bottom: -2px;
+}
+
+.histogram-crown svg {
+  display: block;
+}
+
+.histogram-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.histogram-count {
+  margin: 2px 0 8px;
   color: var(--color-text-muted);
-  font-size: 16px;
+  font-size: 11px;
 }
 
-.leaderboard-screen-list {
-  position: absolute;
-  top: 218px;
-  left: 24px;
-  right: 24px;
+/* Taller bars for scores more players share. */
+.histogram-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: calc(64px + var(--fill) * 72px);
+  padding-top: 10px;
+  border-top: 6px solid var(--column-color);
+  border-radius: 14px 14px 4px 4px;
+  background: var(--color-surface);
+  transform-origin: bottom;
 }
 
-/* Shared leaderboard list (leaderboard screen and result panel). Sizes come
-   from --font-size, --row-height and --message-font-size. */
-.leaderboard-list-rows {
+.histogram-column.is-player .histogram-bar {
+  background: #e6eefc;
+}
+
+.histogram-moves {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.histogram-unit {
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+/* Avatars: a rounded square with the player's initial. */
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.avatar.is-solid {
+  background: var(--column-color);
+  color: #ffffff;
+}
+
+.avatar.is-soft {
+  background: #fdf0c2;
+  color: var(--color-text);
+}
+
+.avatar.is-inverse {
+  background: var(--color-surface);
+  color: var(--color-blue);
+}
+
+/* Ranking list */
+
+.ranking {
+  display: grid;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: var(--font-size);
 }
 
-.leaderboard-list-row {
+.ranking-row {
   display: flex;
-  gap: 8px;
-  height: var(--row-height);
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 18px 0 14px;
+  border-radius: 16px;
+  background: var(--color-surface);
 }
 
-.leaderboard-list-name {
+.ranking-row.is-player {
+  box-shadow: inset 0 0 0 2px var(--color-blue);
+}
+
+.ranking-rank {
+  width: 22px;
+  color: var(--color-text-muted);
+  font-size: 15px;
+  text-align: center;
+}
+
+.ranking-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: left;
+  font-size: 15px;
+  font-weight: 700;
 }
 
-.leaderboard-list-score {
-  flex-shrink: 0;
-  text-align: right;
+.ranking-moves {
+  flex: none;
+  font-size: 15px;
+  font-weight: 700;
 }
 
-.leaderboard-list-message {
-  text-align: center;
-  font-size: var(--message-font-size);
-  overflow-wrap: anywhere;
+/* The player's own rank, pinned to the bottom. */
+
+.your-rank {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 18px;
+  border-radius: 18px;
+  background: var(--color-blue);
+  color: #ffffff;
 }
 
-.retry-button {
-  position: absolute;
-  top: max(280px, 100cqh - 64px);
-  left: 50%;
-  transform: translate(-50%, -50%);
-  padding: 4px 8px;
-  border: 0;
-  background: none;
-  color: #3366cc;
-  font-size: 20px;
-  cursor: pointer;
+.your-rank-number {
+  min-width: 36px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.your-rank-detail {
+  flex: 1;
+  min-width: 0;
+}
+
+.your-rank-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.your-rank-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.your-rank-moves {
+  flex: none;
+  font-size: 15px;
+  font-weight: 800;
 }
 
 /* Game: a column of header, stats, board (takes the spare height), targets
@@ -587,33 +784,6 @@ button {
 .text-button[aria-disabled="true"] {
   color: #9ca3af;
   cursor: default;
-}
-
-/* Score panel shown over the board when all targets are matched. Taps pass
-   through it, as before. */
-.result-panel {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: min(320px, 100cqw - 24px);
-  height: min(340px, 100cqh - 80px);
-  padding: 14px 12px 0;
-  border: 2px solid rgb(156 163 175 / 0.96);
-  border-radius: 12px;
-  background: rgb(255 255 255 / 0.96);
-  text-align: center;
-  pointer-events: none;
-}
-
-.result-panel-title {
-  font-size: 18px;
-}
-
-.result-panel-summary {
-  min-height: 16px;
-  margin: 10px 0 8px;
-  font-size: 13px;
-  overflow-wrap: anywhere;
 }
 
 /* How to play modal */

@@ -1,9 +1,5 @@
 import type { BoardData } from '../models/board_data';
 import type { Level } from '../managers/game_manager';
-import type {
-  LeaderboardMode,
-  SubmitLeaderboardScoreResponse,
-} from '../../shared/api';
 import { getPuzzleNumber } from '../../shared/post_puzzle_date';
 import { createBackButton } from './back_button';
 import { createTextButton, setButtonDisabled } from './button';
@@ -13,14 +9,12 @@ import {
   bump,
   lift,
   LIFT_MS,
-  reveal,
   popIn,
   prefersReducedMotion,
   pulse,
   ripple,
   swapColor,
 } from './juice';
-import { createLeaderboardComponent } from './leaderboard_component';
 
 // Must match the `.board-grid` gap in game.css.
 const TILE_GAP = 4;
@@ -70,12 +64,14 @@ type Axis = 'row' | 'column';
 
 type PlacedTile = { tile: HTMLDivElement; column: number; row: number };
 
-export function createGameScreen(
+export function createGameScreen<Results>(
   level: Level,
-  mode: LeaderboardMode,
   day: string,
   onBackToMenu: () => void,
-  onGameComplete: (moves: number) => Promise<SubmitLeaderboardScoreResponse>
+  /** Submits the score; called as soon as every target is matched. */
+  onGameComplete: (moves: number) => Promise<Results>,
+  /** Called once the celebration has played, with the submission. */
+  onShowResults: (results: Promise<Results>) => void
 ): HTMLElement {
   const screen = createElement('div', 'screen game-screen');
 
@@ -139,7 +135,6 @@ export function createGameScreen(
   setControlsEnabled(false);
 
   const targetBoardsRow = createTargetBoardsRow(level.targetBoards);
-  const leaderboardPanel = createLeaderboardPanel(mode);
   const satisfiedGoalIndices = new Set<number>();
   const showTargetCount = (): void => {
     const count = String(satisfiedGoalIndices.size);
@@ -148,13 +143,12 @@ export function createGameScreen(
       bump(targetNumber);
     }
   };
-  let leaderboardSubmitted = false;
-  let leaderboardRequestId = 0;
-  // The end-game panel appears once the celebration has played out.
-  let revealTimer: number | undefined;
-  const hideLeaderboardPanel = (): void => {
-    window.clearTimeout(revealTimer);
-    leaderboardPanel.container.hidden = true;
+  // Set while every target is matched; undo or restart clears it.
+  let isGameComplete = false;
+  let resultsTimer: number | undefined;
+  const cancelResults = (): void => {
+    isGameComplete = false;
+    window.clearTimeout(resultsTimer);
   };
   const checkGoalProgress = (
     goalIndex: number | undefined,
@@ -164,13 +158,8 @@ export function createGameScreen(
       satisfiedGoalIndices.delete(goalIndex);
       targetBoardsRow.resetSatisfiedGoal(goalIndex);
       showTargetCount();
-      if (leaderboardSubmitted) {
-        leaderboardSubmitted = false;
-        leaderboardRequestId += 1;
-        hideLeaderboardPanel();
-        leaderboardPanel.summary.textContent = '';
-        leaderboardPanel.leaderboard.setMessage('Submitting score...');
-      }
+      // Un-matching before the results screen opens keeps the player here.
+      cancelResults();
 
       return {
         isComplete: satisfiedGoalIndices.size === level.targetBoards.length,
@@ -187,41 +176,18 @@ export function createGameScreen(
     }
 
     const isComplete = satisfiedGoalIndices.size === level.targetBoards.length;
-    if (isComplete && !leaderboardSubmitted) {
-      leaderboardSubmitted = true;
+    if (isComplete && !isGameComplete) {
+      isGameComplete = true;
+      const results = onGameComplete(swipeCount);
+      // The results screen reports failures; this just marks it handled in
+      // case the player undoes before that screen opens.
+      results.catch(() => undefined);
       const celebrationMs = targetBoardsRow.celebrateAllGoals();
-      revealTimer = window.setTimeout(() => {
-        leaderboardPanel.container.hidden = false;
-        reveal(leaderboardPanel.container);
-      }, celebrationMs + 120);
-      leaderboardPanel.summary.textContent = '';
-      leaderboardPanel.leaderboard.setMessage('Submitting score...');
-      const requestId = ++leaderboardRequestId;
-      void onGameComplete(swipeCount)
-        .then((response) => {
-          if (
-            !leaderboardPanel.container.isConnected ||
-            requestId !== leaderboardRequestId
-          ) {
-            return;
-          }
-
-          leaderboardPanel.summary.textContent = response.isPersonalBest
-            ? `New personal best: ${response.bestScore} moves`
-            : `Best score: ${response.bestScore} moves`;
-          leaderboardPanel.leaderboard.setEntries(response.entries);
-        })
-        .catch((error: unknown) => {
-          console.error('Failed to submit leaderboard score:', error);
-          if (
-            leaderboardPanel.container.isConnected &&
-            requestId === leaderboardRequestId
-          ) {
-            leaderboardPanel.leaderboard.setMessage(
-              'Unable to save or load the leaderboard. Please try again later.'
-            );
-          }
-        });
+      resultsTimer = window.setTimeout(() => {
+        if (screen.isConnected) {
+          onShowResults(results);
+        }
+      }, celebrationMs + 250);
     }
 
     return { isComplete, newlySatisfied };
@@ -244,19 +210,14 @@ export function createGameScreen(
     satisfiedGoalIndices.clear();
     targetNumber.textContent = '0';
     targetBoardsRow.resetSatisfiedGoals();
-    leaderboardSubmitted = false;
-    leaderboardRequestId += 1;
-    hideLeaderboardPanel();
-    leaderboardPanel.summary.textContent = '';
-    leaderboardPanel.leaderboard.setMessage('Submitting score...');
+    cancelResults();
   };
   screen.append(
     header,
     stats,
     board.container,
     targetBoardsRow.container,
-    actions,
-    leaderboardPanel.container
+    actions
   );
 
   if (import.meta.env.DEV || import.meta.env.VITE_DEBUG_KEYS === 'true') {
@@ -382,31 +343,6 @@ function addDebugKeys(
     }
   };
   window.addEventListener('keydown', onKeyDown);
-}
-
-function createLeaderboardPanel(mode: LeaderboardMode): {
-  container: HTMLElement;
-  leaderboard: ReturnType<typeof createLeaderboardComponent>;
-  summary: HTMLElement;
-} {
-  const container = createElement('div', 'result-panel');
-  container.hidden = true;
-  const summary = createElement('p', 'result-panel-summary');
-  const leaderboard = createLeaderboardComponent({
-    fontSize: 14,
-    rowHeight: 24,
-    messageFontSize: 14,
-  });
-  container.append(
-    createElement(
-      'h2',
-      'result-panel-title',
-      `${mode === 'standard' ? 'Standard' : 'Challenge'} Leaderboard`
-    ),
-    summary,
-    leaderboard.container
-  );
-  return { container, leaderboard, summary };
 }
 
 function createBoard(

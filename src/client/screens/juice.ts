@@ -153,3 +153,93 @@ export function ripple(
   }
   return longestDelay + RIPPLE_POP_MS;
 }
+
+/** Grows up from its bottom edge, e.g. a histogram bar. */
+export function growUp(element: Element, delayMs = 0): void {
+  play(element, [{ scale: '1 0' }, { scale: '1 1' }], {
+    duration: 460,
+    delay: delayMs,
+    easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+    fill: 'backwards',
+  });
+}
+
+/** Fades in while rising a little, e.g. a list row. */
+export function riseIn(element: Element, delayMs = 0): void {
+  play(
+    element,
+    [
+      { opacity: '0', translate: '0 10px' },
+      { opacity: '1', translate: '0 0' },
+    ],
+    {
+      duration: 320,
+      delay: delayMs,
+      easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+      fill: 'backwards',
+    }
+  );
+}
+
+/**
+ * A soft text crossfade: fades the elements' content out, runs update
+ * (e.g. new text), then fades it back in. Opacity only, no movement.
+ */
+export function crossfadeText(
+  elements: readonly Element[],
+  update: () => void
+): void {
+  const fadeOuts = elements.map((element) =>
+    play(element, [{ opacity: '1' }, { opacity: '0' }], {
+      duration: 220,
+      easing: 'ease-in-out',
+      fill: 'forwards',
+    })
+  );
+  const first = fadeOuts[0];
+  if (!first) {
+    update();
+    return;
+  }
+  void first.finished.then(() => {
+    update();
+    for (const [index, element] of elements.entries()) {
+      fadeOuts[index]?.cancel();
+      play(element, [{ opacity: '0' }, { opacity: '1' }], {
+        duration: 280,
+        easing: 'ease-in-out',
+      });
+    }
+  });
+}
+
+const SCREEN_TRANSITION_MS = 480;
+const SCREEN_EASING = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+
+/**
+ * Slides `next` up over `previous` (both screens in the same host), then
+ * calls onDone. Returns false (and does nothing) under reduced motion.
+ */
+export function riseOver(
+  next: Element,
+  previous: Element,
+  onDone: () => void
+): boolean {
+  const slide = play(next, [{ translate: '0 100%' }, { translate: '0 0' }], {
+    duration: SCREEN_TRANSITION_MS,
+    easing: SCREEN_EASING,
+  });
+  if (!slide) {
+    return false;
+  }
+  play(
+    previous,
+    [
+      { scale: '1', opacity: '1' },
+      { scale: '0.94', opacity: '0.3' },
+    ],
+    { duration: SCREEN_TRANSITION_MS, easing: SCREEN_EASING, fill: 'forwards' }
+  );
+  void slide.finished.then(onDone, onDone);
+  return true;
+}
