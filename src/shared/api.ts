@@ -19,17 +19,10 @@ export type DecrementResponse = {
 
 export type LeaderboardMode = "standard" | "challenge";
 
-export type LeaderboardEntry = {
-  /** Competition rank: tied scores share a rank (1, 1, 3, ...). */
-  rank: number;
-  username: string;
-  moves: number;
-  isCurrentPlayer: boolean;
-};
-
 /** Everyone who finished with the same move count. */
 export type LeaderboardScoreGroup = {
   moves: number;
+  /** Competition rank: tied players share a rank (1, 1, 3, ...). */
   rank: number;
   players: number;
   /** Up to a handful of the players' names, to cycle through. */
@@ -41,14 +34,14 @@ export type LeaderboardStanding = {
   username: string;
   moves: number;
   rank: number;
+  /** How many players finished with a worse score. */
+  playersBehind: number;
 };
 
 export type LeaderboardResponse = {
   day: string;
   mode: LeaderboardMode;
-  /** The top players, best first. */
-  entries: LeaderboardEntry[];
-  /** The best few distinct scores, best first. */
+  /** The best few scores with some of their players' names, best first. */
   scoreGroups: LeaderboardScoreGroup[];
   totalPlayers: number;
   /** Null when the player hasn't finished this puzzle (or isn't signed in). */

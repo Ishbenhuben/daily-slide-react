@@ -1,20 +1,23 @@
 import type {
-  LeaderboardEntry,
   LeaderboardMode,
   LeaderboardResponse,
   LeaderboardScoreGroup,
   LeaderboardStanding,
 } from './api';
 
-// Reads a daily leaderboard from a Redis sorted set (member = user id,
-// score = moves, lower is better) plus a hash of user id -> username.
+// A daily leaderboard lives in three Redis keys:
+// - a sorted set of user id -> best moves (lower is better),
+// - a hash of user id -> username,
+// - a hash of moves -> how many players have that best score, so the whole
+//   distribution (and every rank) is one read, whatever the player count.
 // Shared so the local dev mock runs the same logic as the Devvit server.
 
-const TOP_ENTRY_COUNT = 10;
-const SCORE_GROUP_COUNT = 5;
-const NAMES_PER_GROUP = 10;
-// Moves are whole numbers, so "scores above s" is the range [s + 1, max].
-const MAX_SCORE = Number.MAX_SAFE_INTEGER;
+/** How many players finished with a given move count. */
+type ScoreCount = { moves: number; players: number };
+
+const SCORE_ROW_COUNT = 10;
+const NAMES_PER_ROW = 10;
+const LEADERBOARD_TTL_SECONDS = 90 * 24 * 60 * 60;
 
 /** The Redis operations used here (a subset of Devvit's redis client). */
 export type LeaderboardStore = {
@@ -27,10 +30,17 @@ export type LeaderboardStore = {
       limit?: { offset: number; count: number };
     }
   ): Promise<{ member: string; score: number }[]>;
-  zRank(key: string, member: string): Promise<number | undefined>;
   zCard(key: string): Promise<number>;
   zScore(key: string, member: string): Promise<number | undefined>;
+  zAdd(
+    key: string,
+    ...members: { member: string; score: number }[]
+  ): Promise<number>;
   hMGet(key: string, fields: string[]): Promise<(string | null)[]>;
+  hGetAll(key: string): Promise<Record<string, string>>;
+  hSet(key: string, fieldValues: Record<string, string>): Promise<number>;
+  hIncrBy(key: string, field: string, value: number): Promise<number>;
+  expire(key: string, seconds: number): Promise<void>;
 };
 
 export function getLeaderboardKey(day: string, mode: LeaderboardMode): string {
@@ -41,6 +51,48 @@ export function getUsernamesKey(leaderboardKey: string): string {
   return `${leaderboardKey}:usernames`;
 }
 
+function getCountsKey(leaderboardKey: string): string {
+  return `${leaderboardKey}:counts`;
+}
+
+/** Saves the player's score if it beats their best so far. */
+export async function saveScore(
+  store: LeaderboardStore,
+  day: string,
+  mode: LeaderboardMode,
+  playerId: string,
+  username: string,
+  moves: number
+): Promise<{ bestScore: number; isPersonalBest: boolean }> {
+  const key = getLeaderboardKey(day, mode);
+  const usernamesKey = getUsernamesKey(key);
+  const countsKey = getCountsKey(key);
+
+  const previousBest = await store.zScore(key, playerId);
+  const isPersonalBest = previousBest === undefined || moves < previousBest;
+  if (isPersonalBest) {
+    await store.zAdd(key, { member: playerId, score: moves });
+    // Move the player from their old score's count to the new one.
+    await Promise.all([
+      store.hIncrBy(countsKey, String(moves), 1),
+      previousBest === undefined
+        ? undefined
+        : store.hIncrBy(countsKey, String(previousBest), -1),
+    ]);
+  }
+  await store.hSet(usernamesKey, { [playerId]: username });
+  await Promise.all(
+    [key, usernamesKey, countsKey].map((name) =>
+      store.expire(name, LEADERBOARD_TTL_SECONDS)
+    )
+  );
+
+  return {
+    bestScore: isPersonalBest ? moves : (previousBest ?? moves),
+    isPersonalBest,
+  };
+}
+
 export async function readLeaderboard(
   store: LeaderboardStore,
   day: string,
@@ -48,65 +100,44 @@ export async function readLeaderboard(
   playerId: string | undefined
 ): Promise<LeaderboardResponse> {
   const key = getLeaderboardKey(day, mode);
-  const [top, totalPlayers, playerScore] = await Promise.all([
-    store.zRange(key, 0, TOP_ENTRY_COUNT - 1, { by: 'rank' }),
-    store.zCard(key),
+  const [distribution, playerScore] = await Promise.all([
+    readDistribution(store, key),
     playerId === undefined ? undefined : store.zScore(key, playerId),
   ]);
+  const totalPlayers = distribution.reduce(
+    (sum, { players }) => sum + players,
+    0
+  );
 
-  // Players with equal scores sort together, so the 0-based rank of the
-  // first player at a score is the number of players who did better.
-  const countBetterThan = async (score: number): Promise<number> => {
-    const [first] = await store.zRange(key, score, score, {
-      by: 'score',
-      limit: { offset: 0, count: 1 },
-    });
-    return first ? ((await store.zRank(key, first.member)) ?? 0) : 0;
-  };
-
-  // Walk the distinct scores from the best, one group at a time.
-  const groups: {
-    moves: number;
-    rank: number;
-    players: number;
-    ids: string[];
-  }[] = [];
-  let groupScore = top[0]?.score;
+  // Competition ranks: 1 + everyone with a better score.
+  const groups: Omit<LeaderboardScoreGroup, 'usernames'>[] = [];
   let betterCount = 0;
-  while (groupScore !== undefined && groups.length < SCORE_GROUP_COUNT) {
-    const [members, [next]] = await Promise.all([
-      store.zRange(key, groupScore, groupScore, {
-        by: 'score',
-        limit: { offset: 0, count: NAMES_PER_GROUP },
-      }),
-      store.zRange(key, groupScore + 1, MAX_SCORE, {
-        by: 'score',
-        limit: { offset: 0, count: 1 },
-      }),
-    ]);
-    const nextBetterCount = next
-      ? ((await store.zRank(key, next.member)) ?? totalPlayers)
-      : totalPlayers;
-    groups.push({
-      moves: groupScore,
-      rank: betterCount + 1,
-      players: nextBetterCount - betterCount,
-      ids: members.map(({ member }) => member),
-    });
-    groupScore = next?.score;
-    betterCount = nextBetterCount;
+  for (const { moves, players } of distribution) {
+    groups.push({ moves, rank: betterCount + 1, players });
+    betterCount += players;
   }
+  const countPlayers = (include: (moves: number) => boolean): number =>
+    distribution
+      .filter(({ moves }) => include(moves))
+      .reduce((sum, { players }) => sum + players, 0);
 
-  const playerRank =
-    playerScore === undefined
-      ? undefined
-      : (await countBetterThan(playerScore)) + 1;
+  // A few names for each of the best scores.
+  const rows = groups.slice(0, SCORE_ROW_COUNT);
+  const rowIds = await Promise.all(
+    rows.map(async ({ moves }) =>
+      (
+        await store.zRange(key, moves, moves, {
+          by: 'score',
+          limit: { offset: 0, count: NAMES_PER_ROW },
+        })
+      ).map(({ member }) => member)
+    )
+  );
 
   // One lookup for every username shown.
   const ids = [
     ...new Set([
-      ...top.map(({ member }) => member),
-      ...groups.flatMap((group) => group.ids),
+      ...rowIds.flat(),
       ...(playerId === undefined ? [] : [playerId]),
     ]),
   ];
@@ -116,31 +147,67 @@ export async function readLeaderboard(
   );
   const nameOf = (id: string): string => usernames.get(id) ?? 'Redditor';
 
-  // Competition ranks within the top list: ties share the earlier rank.
-  const entries: LeaderboardEntry[] = [];
-  top.forEach(({ member, score }, index) => {
-    const previous = entries[index - 1];
-    entries.push({
-      rank: previous && previous.moves === score ? previous.rank : index + 1,
-      username: nameOf(member),
-      moves: score,
-      isCurrentPlayer: member === playerId,
-    });
-  });
-
-  const scoreGroups: LeaderboardScoreGroup[] = groups.map((group) => ({
-    moves: group.moves,
-    rank: group.rank,
-    players: group.players,
-    usernames: group.ids.map(nameOf),
+  const scoreGroups: LeaderboardScoreGroup[] = rows.map((row, index) => ({
+    ...row,
+    usernames: (rowIds[index] ?? []).map(nameOf),
   }));
 
   const player: LeaderboardStanding | null =
-    playerId !== undefined &&
-    playerScore !== undefined &&
-    playerRank !== undefined
-      ? { username: nameOf(playerId), moves: playerScore, rank: playerRank }
+    playerId !== undefined && playerScore !== undefined
+      ? {
+          username: nameOf(playerId),
+          moves: playerScore,
+          rank: 1 + countPlayers((moves) => moves < playerScore),
+          playersBehind: countPlayers((moves) => moves > playerScore),
+        }
       : null;
 
-  return { day, mode, entries, scoreGroups, totalPlayers, player };
+  return { day, mode, scoreGroups, totalPlayers, player };
+}
+
+/** Every score anyone got today and how many players got it, best first. */
+async function readDistribution(
+  store: LeaderboardStore,
+  key: string
+): Promise<ScoreCount[]> {
+  const countsKey = getCountsKey(key);
+  const [counts, totalPlayers] = await Promise.all([
+    store.hGetAll(countsKey),
+    store.zCard(key),
+  ]);
+  let distribution = toDistribution(counts);
+
+  // The counts are kept next to the scores, not atomically with them. If
+  // they ever disagree (or predate the counts), rebuild them from the scores.
+  const counted = distribution.reduce((sum, { players }) => sum + players, 0);
+  if (counted !== totalPlayers) {
+    const tally: Record<string, string> = {};
+    // Zero out scores nobody has any more.
+    for (const field of Object.keys(counts)) {
+      tally[field] = '0';
+    }
+    for (const { score } of await store.zRange(key, 0, -1, { by: 'rank' })) {
+      tally[String(score)] = String(Number(tally[String(score)] ?? 0) + 1);
+    }
+    if (Object.keys(tally).length > 0) {
+      await store.hSet(countsKey, tally);
+    }
+    distribution = toDistribution(tally);
+  }
+  return distribution;
+}
+
+function toDistribution(counts: Record<string, string>): ScoreCount[] {
+  return Object.entries(counts)
+    .map(([moves, players]) => ({
+      moves: Number(moves),
+      players: Number(players),
+    }))
+    .filter(
+      ({ moves, players }) =>
+        Number.isSafeInteger(moves) &&
+        Number.isSafeInteger(players) &&
+        players > 0
+    )
+    .sort((a, b) => a.moves - b.moves);
 }

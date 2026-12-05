@@ -8,19 +8,13 @@ import type {
   LeaderboardResponse,
   SubmitLeaderboardScoreResponse,
 } from '../../shared/api';
-import {
-  getLeaderboardKey,
-  getUsernamesKey,
-  readLeaderboard,
-} from '../../shared/leaderboard';
+import { readLeaderboard, saveScore } from '../../shared/leaderboard';
 import { getPostPuzzleDate } from '../../shared/post_puzzle_date';
 
 type ErrorResponse = {
   status: 'error';
   message: string;
 };
-
-const LEADERBOARD_TTL_SECONDS = 90 * 24 * 60 * 60;
 
 export const api = new Hono();
 
@@ -178,27 +172,16 @@ api.post('/leaderboard', async (c) => {
 
   const day =
     getPostPuzzleDate(context.postData?.puzzleDate) ?? getCurrentUtcDay();
-  const key = getLeaderboardKey(day, mode);
-  const usernamesKey = getUsernamesKey(key);
-
   try {
-    const [username, previousBest] = await Promise.all([
-      reddit.getCurrentUsername(),
-      redis.zScore(key, userId),
-    ]);
-    const isPersonalBest =
-      previousBest === undefined || moves < previousBest;
-    const bestScore = isPersonalBest ? moves : previousBest;
-
-    if (isPersonalBest) {
-      await redis.zAdd(key, { member: userId, score: moves });
-    }
-
-    await redis.hSet(usernamesKey, { [userId]: username ?? 'Redditor' });
-    await Promise.all([
-      redis.expire(key, LEADERBOARD_TTL_SECONDS),
-      redis.expire(usernamesKey, LEADERBOARD_TTL_SECONDS),
-    ]);
+    const username = (await reddit.getCurrentUsername()) ?? 'Redditor';
+    const { bestScore, isPersonalBest } = await saveScore(
+      redis,
+      day,
+      mode,
+      userId,
+      username,
+      moves
+    );
 
     const leaderboard = await readLeaderboard(redis, day, mode, userId);
     return c.json<SubmitLeaderboardScoreResponse>({

@@ -1,6 +1,7 @@
 import { createElement, toCssColor } from './dom';
 import { createIconButton } from './icon';
 import { getPuzzleNumber } from '../../shared/post_puzzle_date';
+import { describeChallenge, type Challenge } from '../challenge';
 
 const LOGO_COLORS: readonly number[] = [0xffcd38, 0xff4d61, 0x3c79ff, 0x2ecf7d];
 const GRID_COLORS: readonly number[] = [0xffc21a, 0xe8364a, 0x2d63e0, 0x16b364];
@@ -10,7 +11,9 @@ export function createMenuScreen(
   onChallengeMode: () => void,
   onLeaderboard: () => void,
   onSettings: () => void,
-  puzzleDate?: string
+  puzzleDate?: string,
+  /** Someone's shared score to beat. */
+  challenge?: Challenge
 ): HTMLElement {
   const screen = createElement('div', 'screen menu-screen');
 
@@ -76,6 +79,12 @@ export function createMenuScreen(
     createModeButton('Standard', 0x2d63e0, onStandardMode)
   );
   buttons.append(modeButtons, createComingSoonButton());
+
+  if (challenge) {
+    buttons.prepend(
+      createElement('p', 'challenge-banner', `🎯 ${describeChallenge(challenge)}`)
+    );
+  }
 
   body.append(gridHeading, placeholderGrid, buttons);
   screen.append(body, header);

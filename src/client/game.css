@@ -197,6 +197,26 @@ button {
   border-radius: 8px;
 }
 
+/* Someone's shared score to beat. */
+.challenge-banner {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #fdf0c2;
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.menu-buttons .challenge-banner {
+  max-width: 300px;
+}
+
+.leaderboard-body .challenge-banner {
+  margin-bottom: 16px;
+}
+
 .menu-buttons {
   align-self: start;
   margin-top: 32px;
@@ -346,82 +366,93 @@ button {
   cursor: pointer;
 }
 
-/* Histogram of the best scores */
+/* Podium of the three best scores: 2nd, 1st, 3rd */
 
-.histogram {
+.podium {
   display: grid;
-  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: end;
   gap: 8px;
   margin-bottom: 20px;
 }
 
-.histogram-column {
+.podium-spot {
   display: flex;
   flex-direction: column;
   align-items: center;
   min-width: 0;
 }
 
-.histogram-player {
+.podium-player {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
   width: 100%;
+  margin-bottom: 8px;
 }
 
-.histogram-crown {
+.podium-crown svg {
   display: block;
-  /* Sits just above the avatar. */
-  margin-bottom: -2px;
+  margin-bottom: 2px;
 }
 
-.histogram-crown svg {
-  display: block;
+.podium-player .avatar {
+  width: 40px;
+  height: 40px;
+  margin-bottom: 6px;
+  font-size: 19px;
 }
 
-.histogram-name {
+.podium-name {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 800;
 }
 
-.histogram-count {
-  margin: 2px 0 8px;
+.podium-moves {
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
-/* Taller bars for scores more players share. */
-.histogram-bar {
+.podium-block {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
   width: 100%;
-  height: calc(64px + var(--fill) * 72px);
-  padding-top: 10px;
-  border-top: 6px solid var(--column-color);
-  border-radius: 14px 14px 4px 4px;
+  padding-top: 8px;
+  border-top: 6px solid var(--place-color);
+  border-radius: 16px 16px 4px 4px;
   background: var(--color-surface);
   transform-origin: bottom;
 }
 
-.histogram-column.is-player .histogram-bar {
+.podium-spot.is-place-1 .podium-block {
+  height: 96px;
+}
+
+.podium-spot.is-place-2 .podium-block {
+  height: 76px;
+}
+
+.podium-spot.is-place-3 .podium-block {
+  height: 60px;
+}
+
+.podium-spot.is-player .podium-block {
   background: #e6eefc;
 }
 
-.histogram-moves {
-  font-size: 26px;
+.podium-place {
+  font-size: 28px;
   font-weight: 800;
   line-height: 1;
 }
 
-.histogram-unit {
+.podium-tied {
+  margin-top: 4px;
   color: var(--color-text-muted);
   font-size: 11px;
 }
@@ -440,8 +471,12 @@ button {
 }
 
 .avatar.is-solid {
-  background: var(--column-color);
+  background: var(--place-color);
   color: #ffffff;
+}
+
+.podium-spot.is-place-1 .avatar.is-solid {
+  color: var(--color-text);
 }
 
 .avatar.is-soft {
@@ -458,6 +493,8 @@ button {
 
 .ranking {
   display: grid;
+  /* Long names ellipsize instead of widening the list. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -479,15 +516,28 @@ button {
 }
 
 .ranking-rank {
-  width: 22px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
   color: var(--color-text-muted);
   font-size: 15px;
-  text-align: center;
+}
+
+.ranking-who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.ranking-tied {
+  color: var(--color-text-muted);
+  font-size: 12px;
 }
 
 .ranking-name {
-  flex: 1;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

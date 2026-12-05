@@ -4,7 +4,9 @@ import {
   LeaderboardManager,
   ScoreSubmissionError,
 } from './leaderboard_manager';
-import type { LeaderboardMode } from '../../shared/api';
+import type { LeaderboardMode, LeaderboardResponse } from '../../shared/api';
+import { getChallenge, type Challenge } from '../challenge';
+import { shareResult } from '../share';
 import { getPuzzleNumber } from '../../shared/post_puzzle_date';
 import type { Level } from './game_manager';
 import { createGameScreen } from '../screens/game_screen';
@@ -20,12 +22,15 @@ type ScreenTransition = 'none' | 'rise';
 export class ScreenManager {
   private readonly dailyLevelManager: DailyLevelManager;
   private readonly leaderboardManager = new LeaderboardManager();
+  /** A score to beat, when the post was opened from someone's share. */
+  private readonly challenge: Challenge | undefined;
 
   constructor(
     private readonly host: HTMLElement,
     postPuzzleDate?: string
   ) {
     this.dailyLevelManager = new DailyLevelManager(postPuzzleDate);
+    this.challenge = getChallenge(this.dailyLevelManager.getPuzzleDate());
   }
 
   start(): void {
@@ -45,7 +50,8 @@ export class ScreenManager {
         () => this.showLeaderboard(),
         // TODO: replace with a settings screen (theme, sound, haptics).
         () => showToast('Settings coming soon'),
-        this.dailyLevelManager.getPuzzleDate()
+        this.dailyLevelManager.getPuzzleDate(),
+        this.challenge
       )
     );
   }
@@ -65,9 +71,9 @@ export class ScreenManager {
         ...(initialResults ? { initialResults } : {}),
         getLeaderboard: (selectedMode) =>
           this.leaderboardManager.getLeaderboard(selectedMode),
+        ...(this.challenge ? { challenge: this.challenge } : {}),
         onBack: () => this.showMenu(),
-        // TODO: share a results summary (e.g. copy to clipboard).
-        onShare: () => showToast('Sharing coming soon'),
+        onShare: (shown) => void this.shareResult(puzzleNumber, shown),
       }),
       transition
     );
@@ -84,6 +90,34 @@ export class ScreenManager {
         (results) => this.showLeaderboard(mode, results, 'rise')
       )
     );
+  }
+
+  /** Shares a Wordle-style summary of the player's result. */
+  private async shareResult(
+    puzzleNumber: number,
+    shown: LeaderboardResponse | undefined
+  ): Promise<void> {
+    if (!shown) {
+      showToast('Wait for the leaderboard to load');
+      return;
+    }
+    if (!shown.player) {
+      showToast("Finish today's puzzle to share your score");
+      return;
+    }
+    const outcome = await shareResult({
+      puzzleNumber,
+      day: shown.day,
+      mode: shown.mode,
+      player: shown.player,
+      totalPlayers: shown.totalPlayers,
+    });
+    // The share sheet is its own confirmation.
+    if (outcome === 'copied') {
+      showToast('Copied your result');
+    } else if (outcome === 'failed') {
+      showToast("Couldn't copy your result");
+    }
   }
 
   /**

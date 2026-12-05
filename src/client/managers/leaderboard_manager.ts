@@ -1,5 +1,4 @@
 import type {
-  LeaderboardEntry,
   LeaderboardMode,
   LeaderboardResponse,
   LeaderboardScoreGroup,
@@ -56,17 +55,6 @@ export class LeaderboardManager {
   }
 }
 
-function isLeaderboardEntry(value: unknown): value is LeaderboardEntry {
-  return (
-    isRecord(value) &&
-    Number.isSafeInteger(value.rank) &&
-    typeof value.username === 'string' &&
-    typeof value.moves === 'number' &&
-    Number.isSafeInteger(value.moves) &&
-    typeof value.isCurrentPlayer === 'boolean'
-  );
-}
-
 function isLeaderboardScoreGroup(
   value: unknown
 ): value is LeaderboardScoreGroup {
@@ -85,7 +73,8 @@ function isLeaderboardStanding(value: unknown): value is LeaderboardStanding {
     isRecord(value) &&
     typeof value.username === 'string' &&
     Number.isSafeInteger(value.moves) &&
-    Number.isSafeInteger(value.rank)
+    Number.isSafeInteger(value.rank) &&
+    Number.isSafeInteger(value.playersBehind)
   );
 }
 
@@ -94,8 +83,6 @@ function isLeaderboardResponse(value: unknown): value is LeaderboardResponse {
     isRecord(value) &&
     typeof value.day === 'string' &&
     isLeaderboardMode(value.mode) &&
-    Array.isArray(value.entries) &&
-    value.entries.every(isLeaderboardEntry) &&
     Array.isArray(value.scoreGroups) &&
     value.scoreGroups.every(isLeaderboardScoreGroup) &&
     Number.isSafeInteger(value.totalPlayers) &&

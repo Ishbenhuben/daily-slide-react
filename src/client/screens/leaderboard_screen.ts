@@ -1,5 +1,4 @@
 import type {
-  LeaderboardEntry,
   LeaderboardMode,
   LeaderboardResponse,
   LeaderboardScoreGroup,
@@ -9,11 +8,17 @@ import { createBackButton } from './back_button';
 import { createElement } from './dom';
 import { createIconButton } from './icon';
 import { crossfadeText, growUp, riseIn } from './juice';
+import { getBetterThanPercent } from '../share';
+import {
+  describeChallenge,
+  describeChallengeResult,
+  type Challenge,
+} from '../challenge';
 
-// The top score is gold; the rest take the other tile colours in turn.
-const TOP_SCORE_COLOR = '#ffc21a';
-const COLUMN_COLORS = ['#2d63e0', '#e8364a', '#16b364'];
 const NAME_CYCLE_MS = 2200;
+const PODIUM_SIZE = 3;
+// Podium colours for 1st, 2nd and 3rd.
+const PLACE_COLORS = ['#ffc21a', '#2d63e0', '#e8364a'];
 const CROWN_SVG =
   '<svg width="26" height="18" viewBox="0 0 26 18" aria-hidden="true">' +
   '<path d="M1 3l6 6 6-9 6 9 6-6-2.5 15h-19L1 3z" fill="#ffc21a"/></svg>';
@@ -37,8 +42,11 @@ export type LeaderboardScreenOptions = {
   /** Already-requested results for initialMode (e.g. a score submission). */
   initialResults?: Promise<LeaderboardResults>;
   getLeaderboard: (mode: LeaderboardMode) => Promise<LeaderboardResponse>;
+  /** Someone's shared score to beat, from the link the post was opened with. */
+  challenge?: Challenge;
   onBack: () => void;
-  onShare: () => void;
+  /** Gets the board on screen, if one has loaded. */
+  onShare: (shown: LeaderboardResponse | undefined) => void;
 };
 
 /**
@@ -60,7 +68,7 @@ export function createLeaderboardScreen(
   header.append(
     createBackButton(options.onBack),
     heading,
-    createIconButton('share', 'Share results', options.onShare)
+    createIconButton('share', 'Share results', () => options.onShare(shown))
   );
 
   const tabs = createElement('div', 'segmented-tabs');
@@ -83,6 +91,7 @@ export function createLeaderboardScreen(
   screen.append(header, tabs, body, footer);
 
   let selectedMode = options.initialMode;
+  let shown: LeaderboardResponse | undefined;
   // Bumped on every load, so stale responses and name cycles stop.
   let loadId = 0;
 
@@ -93,6 +102,7 @@ export function createLeaderboardScreen(
       .then((response) => ({ response }))
   ): Promise<void> {
     const id = ++loadId;
+    shown = undefined;
     selectedMode = mode;
     for (const { mode: tabMode, button } of tabButtons) {
       const selected = tabMode === mode;
@@ -135,7 +145,8 @@ export function createLeaderboardScreen(
     id: number,
     notice?: string
   ): void {
-    const { scoreGroups, entries, player, totalPlayers } = response;
+    shown = response;
+    const { scoreGroups, player, totalPlayers } = response;
     if (scoreGroups.length === 0) {
       body.replaceChildren(
         createElement(
@@ -145,11 +156,26 @@ export function createLeaderboardScreen(
         )
       );
     } else {
-      const histogram = createHistogram(scoreGroups, player, () =>
-        isCurrentLoad(id)
+      // Podium and rows share one name clock, so they switch together.
+      const cyclers: NameCycler[] = [];
+      const podium = createPodium(
+        scoreGroups.slice(0, PODIUM_SIZE),
+        player,
+        cyclers
       );
-      const ranking = createRanking(entries);
-      body.replaceChildren(histogram, ranking);
+      const rest = scoreGroups.slice(PODIUM_SIZE);
+      body.replaceChildren(podium);
+      const { challenge } = options;
+      if (challenge && challenge.mode === response.mode) {
+        const message = player
+          ? describeChallengeResult(challenge, player.moves)
+          : describeChallenge(challenge);
+        body.prepend(createElement('p', 'challenge-banner', `🎯 ${message}`));
+      }
+      if (rest.length > 0) {
+        body.append(createScoreRows(rest, PODIUM_SIZE, player, cyclers));
+      }
+      cycleNames(cyclers, () => isCurrentLoad(id));
     }
     renderFooter(footer, player, totalPlayers, notice);
     riseIn(footer, 200);
@@ -162,81 +188,126 @@ export function createLeaderboardScreen(
   return screen;
 }
 
-function createHistogram(
+/**
+ * The three best scores on a podium (2nd, 1st, 3rd). Each spot cycles
+ * through the names of everyone tied on that score.
+ */
+function createPodium(
   groups: readonly LeaderboardScoreGroup[],
   player: LeaderboardStanding | null,
-  isLive: () => boolean
+  cyclers: NameCycler[]
 ): HTMLElement {
-  const histogram = createElement('div', 'histogram');
-  histogram.style.setProperty('--columns', String(groups.length));
-  const mostPlayers = Math.max(...groups.map(({ players }) => players));
-  const cyclers: NameCycler[] = [];
+  const podium = createElement('div', 'podium');
+  // Left to right: 2nd, 1st, 3rd.
+  for (const place of [2, 1, 3]) {
+    const group = groups[place - 1];
+    const spot = createElement('div', 'podium-spot');
+    spot.style.setProperty('--place-color', PLACE_COLORS[place - 1] ?? '');
+    spot.classList.add(`is-place-${place}`);
+    podium.append(spot);
+    if (!group) {
+      continue;
+    }
+    spot.classList.toggle('is-player', player?.moves === group.moves);
 
-  // Best score on the right, so the chart builds up to it.
-  const columns = groups.map((group, rankIndex) => ({ group, rankIndex }));
-  columns.reverse();
-  columns.forEach(({ group, rankIndex }, index) => {
-    const isPlayerScore = player?.moves === group.moves;
-    const color =
-      rankIndex === 0
-        ? TOP_SCORE_COLOR
-        : (COLUMN_COLORS[(rankIndex - 1) % COLUMN_COLORS.length] ??
-          TOP_SCORE_COLOR);
-    const column = createElement('div', 'histogram-column');
-    column.classList.toggle('is-player', isPlayerScore);
-    column.style.setProperty('--column-color', color);
-    // Bars scale with how many players share the score.
-    column.style.setProperty('--fill', String(group.players / mostPlayers));
-
-    // The player's own name comes first when they share this score.
-    const names =
-      isPlayerScore && player
-        ? [
-            player.username,
-            ...group.usernames.filter((name) => name !== player.username),
-          ]
-        : [...group.usernames];
-
-    const who = createElement('div', 'histogram-player');
-    // The letter sits in its own span so only it fades when names cycle;
-    // the coloured square stays put.
-    const avatar = createElement('span', 'avatar is-solid');
-    avatar.setAttribute('aria-hidden', 'true');
-    const initial = createElement('span', '', getInitial(names[0] ?? '?'));
-    avatar.append(initial);
-    const name = createElement('p', 'histogram-name', names[0] ?? '');
-    if (rankIndex === 0) {
-      const crown = createElement('span', 'histogram-crown');
+    const names = namesFor(group, player);
+    const who = createElement('div', 'podium-player');
+    if (place === 1) {
+      const crown = createElement('span', 'podium-crown');
       crown.innerHTML = CROWN_SVG;
       crown.setAttribute('aria-label', 'Top score');
       who.append(crown);
     }
-    who.append(avatar, name);
-
-    const count = createElement(
-      'p',
-      'histogram-count',
-      group.players === 1 ? '1 player' : `${group.players} players`
+    const { avatar, initial } = createCyclingAvatar(names, 'avatar is-solid');
+    const name = createElement('p', 'podium-name', names[0] ?? '');
+    who.append(
+      avatar,
+      name,
+      createElement('p', 'podium-moves', swipesLabel(group.moves))
     );
 
-    const bar = createElement('div', 'histogram-bar');
-    bar.append(
-      createElement('span', 'histogram-moves', String(group.moves)),
-      createElement('span', 'histogram-unit', swipesLabel(group.moves, false))
+    const block = createElement('div', 'podium-block');
+    block.append(createElement('span', 'podium-place', String(place)));
+    if (group.players > 1) {
+      block.append(
+        createElement('span', 'podium-tied', `${group.players} tied`)
+      );
+    }
+    spot.append(who, block);
+
+    // 3rd, then 2nd, then 1st rise up.
+    const delay = 120 + (PODIUM_SIZE - place) * 110;
+    growUp(block, delay);
+    riseIn(who, delay + 140);
+    if (names.length > 1) {
+      cyclers.push({ initial, name, names });
+    }
+  }
+  return podium;
+}
+
+/** The scores after the podium, one row each, numbered from firstPlace + 1. */
+function createScoreRows(
+  groups: readonly LeaderboardScoreGroup[],
+  firstPlace: number,
+  player: LeaderboardStanding | null,
+  cyclers: NameCycler[]
+): HTMLElement {
+  const list = createElement('ol', 'ranking');
+  groups.forEach((group, index) => {
+    const names = namesFor(group, player);
+    const row = createElement('li', 'ranking-row');
+    row.classList.toggle('is-player', player?.moves === group.moves);
+
+    const { avatar, initial } = createCyclingAvatar(names, 'avatar is-soft');
+    const who = createElement('div', 'ranking-who');
+    const name = createElement('span', 'ranking-name', names[0] ?? '');
+    who.append(name);
+    if (group.players > 1) {
+      who.append(
+        createElement('span', 'ranking-tied', `${group.players} players tied`)
+      );
+    }
+
+    row.append(
+      createElement('span', 'ranking-rank', String(firstPlace + index + 1)),
+      avatar,
+      who,
+      createElement('span', 'ranking-moves', swipesLabel(group.moves))
     );
-
-    column.append(who, count, bar);
-    histogram.append(column);
-
-    growUp(bar, 120 + index * 70);
-    riseIn(who, 220 + index * 70);
+    list.append(row);
+    riseIn(row, 420 + index * 40);
     if (names.length > 1) {
       cyclers.push({ initial, name, names });
     }
   });
+  return list;
+}
 
-  cycleNames(cyclers, isLive);
-  return histogram;
+/** A score's names to cycle through; the player's own comes first. */
+function namesFor(
+  group: LeaderboardScoreGroup,
+  player: LeaderboardStanding | null
+): string[] {
+  return player?.moves === group.moves
+    ? [
+        player.username,
+        ...group.usernames.filter((name) => name !== player.username),
+      ]
+    : [...group.usernames];
+}
+
+// The letter sits in its own span so only it fades when names cycle; the
+// coloured square stays put.
+function createCyclingAvatar(
+  names: readonly string[],
+  className: string
+): { avatar: HTMLElement; initial: HTMLElement } {
+  const avatar = createElement('span', className);
+  avatar.setAttribute('aria-hidden', 'true');
+  const initial = createElement('span', '', getInitial(names[0] ?? '?'));
+  avatar.append(initial);
+  return { avatar, initial };
 }
 
 type NameCycler = {
@@ -245,9 +316,9 @@ type NameCycler = {
   names: readonly string[];
 };
 
-// Every column switches to its next player together, on one shared clock.
+// Every name switches to its next player together, on one shared clock.
 // Each tick is scheduled from the start time (not the previous tick), so
-// the columns can't drift apart; after a pause (e.g. a hidden tab) they all
+// they can't drift apart; after a pause (e.g. a hidden tab) they all
 // jump to the same step.
 function cycleNames(
   cyclers: readonly NameCycler[],
@@ -281,23 +352,6 @@ function cycleNames(
   scheduleTick();
 }
 
-function createRanking(entries: readonly LeaderboardEntry[]): HTMLElement {
-  const list = createElement('ol', 'ranking');
-  entries.forEach((entry, index) => {
-    const row = createElement('li', 'ranking-row');
-    row.classList.toggle('is-player', entry.isCurrentPlayer);
-    row.append(
-      createElement('span', 'ranking-rank', String(entry.rank)),
-      createAvatar(entry.username, 'avatar is-soft'),
-      createElement('span', 'ranking-name', entry.username),
-      createElement('span', 'ranking-moves', swipesLabel(entry.moves))
-    );
-    list.append(row);
-    riseIn(row, 300 + index * 40);
-  });
-  return list;
-}
-
 // The player's own rank, always visible at the bottom of the screen.
 function renderFooter(
   footer: HTMLElement,
@@ -306,20 +360,12 @@ function renderFooter(
   message?: string
 ): void {
   const detail = createElement('div', 'your-rank-detail');
-  detail.append(createElement('p', 'your-rank-title', 'Your rank'));
 
   if (player) {
-    // At least "Top 1%", so the best player never reads "Top 0%".
-    const topPercent = Math.max(
-      1,
-      Math.ceil((player.rank / Math.max(1, totalPlayers)) * 100)
-    );
+    const { title, sub } = describeStanding(player, totalPlayers);
     detail.append(
-      createElement(
-        'p',
-        'your-rank-sub',
-        `Top ${topPercent}% · of ${totalPlayers} ${totalPlayers === 1 ? 'player' : 'players'}`
-      )
+      createElement('p', 'your-rank-title', title),
+      createElement('p', 'your-rank-sub', sub)
     );
     footer.replaceChildren(
       createElement('span', 'your-rank-number', `#${player.rank}`),
@@ -331,6 +377,7 @@ function renderFooter(
   }
 
   detail.append(
+    createElement('p', 'your-rank-title', 'Your rank'),
     createElement(
       'p',
       'your-rank-sub',
@@ -344,6 +391,24 @@ function renderFooter(
   );
 }
 
+/**
+ * "Better than 65%" / "of 75 players today": how the player did against
+ * everyone else who played.
+ */
+function describeStanding(
+  player: LeaderboardStanding,
+  totalPlayers: number
+): { title: string; sub: string } {
+  const percent = getBetterThanPercent(player, totalPlayers);
+  if (percent === undefined) {
+    return { title: 'Your rank', sub: 'First to finish today' };
+  }
+  return {
+    title: `Better than ${percent}%`,
+    sub: `of ${totalPlayers} players today`,
+  };
+}
+
 function createAvatar(username: string, className: string): HTMLElement {
   const avatar = createElement('span', className, getInitial(username));
   avatar.setAttribute('aria-hidden', 'true');
@@ -355,7 +420,6 @@ function getInitial(username: string): string {
   return (/[a-z0-9]/i.exec(username)?.[0] ?? '?').toUpperCase();
 }
 
-function swipesLabel(moves: number, withNumber = true): string {
-  const unit = moves === 1 ? 'swipe' : 'swipes';
-  return withNumber ? `${moves} ${unit}` : unit;
+function swipesLabel(moves: number): string {
+  return `${moves} ${moves === 1 ? 'swipe' : 'swipes'}`;
 }

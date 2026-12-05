@@ -8,6 +8,7 @@ import {
   getLeaderboardKey,
   getUsernamesKey,
   readLeaderboard,
+  saveScore,
   type LeaderboardStore,
 } from '../../src/shared/leaderboard.ts';
 
@@ -60,6 +61,16 @@ const SEED_NAMES = [
   'onemore',
 ];
 
+// Players per score, from the seeded best score down.
+const SEED_DISTRIBUTION = [1, 2, 4, 7, 11, 14, 12, 9, 6, 4, 2, 1, 0, 1];
+
+// Names repeat with a number once the list runs out (snoo, snoo2, ...).
+function seedName(index: number): string {
+  const name = SEED_NAMES[index % SEED_NAMES.length] ?? 'redditor';
+  const round = Math.floor(index / SEED_NAMES.length);
+  return round === 0 ? name : `${name}${round + 1}`;
+}
+
 const sortedSets = new Map<string, Map<string, number>>();
 const hashes = new Map<string, Map<string, string>>();
 
@@ -73,15 +84,12 @@ const store: LeaderboardStore = {
     const members = sortedMembers(key);
     const inRange =
       by === 'rank'
-        ? members.slice(start, stop + 1)
+        ? // Like Redis, a negative stop counts from the end (-1 = last).
+          members.slice(start, stop < 0 ? members.length + stop + 1 : stop + 1)
         : members.filter(({ score }) => score >= start && score <= stop);
     return limit
       ? inRange.slice(limit.offset, limit.offset + limit.count)
       : inRange;
-  },
-  async zRank(key, member) {
-    const index = sortedMembers(key).findIndex((m) => m.member === member);
-    return index === -1 ? undefined : index;
   },
   async zCard(key) {
     return sortedSets.get(key)?.size ?? 0;
@@ -89,11 +97,45 @@ const store: LeaderboardStore = {
   async zScore(key, member) {
     return sortedSets.get(key)?.get(member);
   },
+  async zAdd(key, ...members) {
+    const set = sortedSets.get(key) ?? new Map<string, number>();
+    sortedSets.set(key, set);
+    let added = 0;
+    for (const { member, score } of members) {
+      added += set.has(member) ? 0 : 1;
+      set.set(member, score);
+    }
+    return added;
+  },
   async hMGet(key, fields) {
     const hash = hashes.get(key);
     return fields.map((field) => hash?.get(field) ?? null);
   },
+  async hGetAll(key) {
+    return Object.fromEntries(hashes.get(key) ?? []);
+  },
+  async hSet(key, fieldValues) {
+    const hash = getHash(key);
+    const entries = Object.entries(fieldValues);
+    for (const [field, value] of entries) {
+      hash.set(field, value);
+    }
+    return entries.length;
+  },
+  async hIncrBy(key, field, value) {
+    const hash = getHash(key);
+    const next = Number(hash.get(field) ?? 0) + value;
+    hash.set(field, String(next));
+    return next;
+  },
+  async expire() {},
 };
+
+function getHash(key: string): Map<string, string> {
+  const hash = hashes.get(key) ?? new Map<string, string>();
+  hashes.set(key, hash);
+  return hash;
+}
 
 export function localLeaderboardApi(): Plugin {
   return {
@@ -143,17 +185,18 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       return sendJson(res, 400, { status: 'error', message: 'Invalid score' });
     }
 
-    const scores = getScores(day, body.mode);
-    const previousBest = scores.get(LOCAL_USER_ID);
-    const isPersonalBest =
-      previousBest === undefined || body.moves < previousBest;
-    if (isPersonalBest) {
-      scores.set(LOCAL_USER_ID, body.moves);
-    }
+    getScores(day, body.mode);
+    const saved = await saveScore(
+      store,
+      day,
+      body.mode,
+      playerId,
+      LOCAL_USERNAME,
+      body.moves
+    );
     const response: SubmitLeaderboardScoreResponse = {
       ...(await read(day, body.mode, playerId)),
-      bestScore: isPersonalBest ? body.moves : (previousBest ?? body.moves),
-      isPersonalBest,
+      ...saved,
     };
     return sendJson(res, 200, response);
   }
@@ -165,25 +208,24 @@ function getScores(day: string, mode: LeaderboardMode): Map<string, number> {
   const key = getLeaderboardKey(day, mode);
   let scores = sortedSets.get(key);
   if (!scores) {
-    // Fake players with plenty of tied scores, so the histogram and its
-    // cycling names have something to show.
+    // Fake players spread like a real day: a bell of tied scores, a gap
+    // and a straggler. Only the scores are seeded; the per-score counts get
+    // rebuilt from them on the first read, as they would for older data.
     const base = mode === 'standard' ? 6 : 12;
-    scores = new Map(
-      SEED_NAMES.map((_, index) => [
-        `t2_seed_${index}`,
-        // Groups of 1, 2, 3, ... players per score.
-        base + Math.floor((Math.sqrt(8 * index + 1) - 1) / 2),
-      ])
-    );
+    const seeds = SEED_DISTRIBUTION.flatMap((players, offset) =>
+      Array.from({ length: players }, () => base + offset)
+    ).map((moves, index) => ({
+      id: `t2_seed_${index}`,
+      name: seedName(index),
+      moves,
+    }));
+    scores = new Map(seeds.map(({ id, moves }) => [id, moves]));
     sortedSets.set(key, scores);
     hashes.set(
       getUsernamesKey(key),
       new Map([
         [LOCAL_USER_ID, LOCAL_USERNAME],
-        ...SEED_NAMES.map((name, index): [string, string] => [
-          `t2_seed_${index}`,
-          name,
-        ]),
+        ...seeds.map(({ id, name }): [string, string] => [id, name]),
       ])
     );
   }
