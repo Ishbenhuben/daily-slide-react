@@ -1174,13 +1174,14 @@ button {
 /* Overlay and card */
 
 .how-to-play {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 10;
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: 42px 20px calc(var(--target-row-height, 140px) + 44px);
+  /* --help-bottom is set in game_screen.ts. */
+  padding: 42px 20px var(--help-bottom, 184px);
   overflow-y: auto;
   background: rgb(28 28 28 / 0.45);
   animation: how-to-play-fade 160ms ease-out;
@@ -1194,6 +1195,8 @@ button {
 }
 
 .how-to-play-card {
+  position: relative;
+  margin-top: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1216,6 +1219,14 @@ button {
   margin-bottom: 4px;
 }
 
+.how-to-play-header .icon-button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  border: 0;
+  background: transparent;
+}
+
 .how-to-play-title {
   font-size: 26px;
   font-weight: 700;
@@ -1223,14 +1234,28 @@ button {
 
 .how-to-play-start {
   margin-top: 12px;
-  height: 44px;
+  min-height: 48px;
+  padding: 0 24px;
   border: 0;
-  border-radius: 22px;
+  border-radius: 12px;
   color: #ffffff;
-  background: var(--color-blue);
-  font-size: 18px;
+  background: #3c79ff;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.how-to-play-start:hover {
+  background: #3366cc;
+}
+
+.how-to-play-start:active {
+  transform: translateY(2px);
+}
+
+.how-to-play-start:focus-visible {
+  outline: 3px solid #20232d;
+  outline-offset: 3px;
 }
 
 /* Rules */

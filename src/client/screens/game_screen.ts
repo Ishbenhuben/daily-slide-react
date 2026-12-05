@@ -314,6 +314,12 @@ function watchHelpOverlap(screen: HTMLElement, modal: HTMLElement): () => void {
     if (!modal.isConnected) {
       return;
     }
+    const gapAboveInstruction = 20;
+    const bottom =
+      window.innerHeight -
+      instruction.getBoundingClientRect().top +
+      gapAboveInstruction;
+    modal.style.setProperty('--help-bottom', `${Math.max(0, bottom)}px`);
     screen.classList.toggle(
       'help-covers-instruction',
       overlaps(card, instruction)

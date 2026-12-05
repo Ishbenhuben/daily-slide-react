@@ -43,6 +43,7 @@ You are writing a Devvit web application that will be executed on Reddit.com.
 - Prefer type aliases over interfaces when writing typescript
 - Prefer named exports over default exports
 - Never cast typescript types
+- Keep comments short, and only write one when the code doesn't make the reason clear on its own
 
 ## Global Rules
 
