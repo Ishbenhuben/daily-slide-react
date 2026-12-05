@@ -56,6 +56,17 @@ export type LeaderboardResponse = {
   totalPlayers: number;
   /** Null when the player hasn't finished this puzzle (or isn't signed in). */
   player: LeaderboardStanding | null;
+  /** Username -> Reddit avatar image URL, for the names that have one. */
+  avatars?: Record<string, string>;
+};
+
+export type ShareLinkRequest = {
+  mode: LeaderboardMode;
+};
+
+/** A link to today's post that carries the player's score as a challenge. */
+export type ShareLinkResponse = {
+  url: string;
 };
 
 export type LevelParResponse = {

@@ -10,6 +10,7 @@ import type {
 import { DEFAULT_LEVEL_PARS } from '../../src/shared/api.ts';
 import { calculateStreak, getUtcDayNumber } from '../../src/shared/streak.ts';
 import {
+  createChallengeLink,
   getLeaderboardKey,
   getUsernamesKey,
   readLeaderboard,
@@ -21,7 +22,8 @@ import {
 // dev server restarts and never touches Reddit or Redis.
 
 const LOCAL_USER_ID = 't2_local';
-const LOCAL_USERNAME = 'you (local)';
+// A valid Reddit-style name, so shared challenges round-trip locally.
+const LOCAL_USERNAME = 'you_local';
 const SEED_NAMES = [
   'snoo',
   'twistfan',
@@ -148,6 +150,12 @@ export function localLeaderboardApi(): Plugin {
   return {
     name: 'local-leaderboard-api',
     configureServer(server) {
+      server.middlewares.use('/api/share-link', (req, res) => {
+        void handleShareLink(req, res).catch((error: unknown) => {
+          console.error('Local share link mock failed:', error);
+          sendJson(res, 500, { status: 'error', message: 'Mock failure' });
+        });
+      });
       server.middlewares.use('/api/leaderboard', (req, res) => {
         void handle(req, res).catch((error: unknown) => {
           console.error('Local leaderboard mock failed:', error);
@@ -253,6 +261,37 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   sendJson(res, 405, { status: 'error', message: 'Method not allowed' });
 }
 
+// Like the server, but links back to the local game (no Reddit post, no
+// shortening), so opening the link exercises the challenge locally.
+async function handleShareLink(req: IncomingMessage, res: ServerResponse) {
+  if (isSignedOut(req)) {
+    return sendJson(res, 401, { status: 'error', message: 'Sign in to share' });
+  }
+  const body: unknown = JSON.parse(await readBody(req));
+  const mode =
+    typeof body === 'object' && body !== null && 'mode' in body
+      ? body.mode
+      : undefined;
+  if (!isMode(mode)) {
+    return sendJson(res, 400, { status: 'error', message: 'Invalid mode' });
+  }
+  const day = getDay(req);
+  const origin = req.headers.referer
+    ? new URL(req.headers.referer).origin
+    : 'http://localhost:5173';
+  const url = await createChallengeLink(
+    store,
+    day,
+    mode,
+    LOCAL_USER_ID,
+    `${origin}/game.html?date=${day}`
+  );
+  if (!url) {
+    return sendJson(res, 404, { status: 'error', message: 'No score yet' });
+  }
+  sendJson(res, 200, { url });
+}
+
 function getScores(day: string, mode: LeaderboardMode): Map<string, number> {
   const key = getLeaderboardKey(day, mode);
   let scores = sortedSets.get(key);
@@ -281,13 +320,41 @@ function getScores(day: string, mode: LeaderboardMode): Map<string, number> {
   return scores;
 }
 
-function read(
+async function read(
   day: string,
   mode: LeaderboardMode,
   playerId: string | undefined
 ): Promise<LeaderboardResponse> {
   getScores(day, mode);
-  return readLeaderboard(store, day, mode, playerId);
+  const response = await readLeaderboard(store, day, mode, playerId);
+  return { ...response, avatars: mockAvatars(response) };
+}
+
+// Stand-ins for snoovatars. Every third name has none, to show the fallback.
+const AVATAR_COLORS = ['#ff4500', '#2d63e0', '#14a37f', '#9b59d0', '#e8364a'];
+function mockAvatars(response: LeaderboardResponse): Record<string, string> {
+  const names = [
+    ...response.scoreGroups.flatMap(({ usernames }) => usernames),
+    ...(response.player ? [response.player.username] : []),
+  ];
+  const avatars: Record<string, string> = {};
+  for (const name of new Set(names)) {
+    const hash = [...name].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+    if (hash % 3 === 0 && name !== LOCAL_USERNAME) {
+      continue;
+    }
+    const color = AVATAR_COLORS[hash % AVATAR_COLORS.length] ?? '#ff4500';
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">' +
+      `<rect width="40" height="40" fill="${color}"/>` +
+      '<ellipse cx="20" cy="24" rx="13" ry="10" fill="#fff"/>' +
+      '<circle cx="15" cy="23" r="2.2" fill="#ff4500"/>' +
+      '<circle cx="25" cy="23" r="2.2" fill="#ff4500"/>' +
+      '<circle cx="27" cy="7" r="3" fill="#fff"/>' +
+      '<path d="M20 14l3-7" stroke="#fff" stroke-width="1.6"/></svg>';
+    avatars[name] = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  }
+  return avatars;
 }
 
 function getParRunsKey(day: string, mode: LeaderboardMode): string {

@@ -159,7 +159,8 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-evenly;
+  justify-content: safe center;
+  gap: 18px;
 }
 
 .menu-countdown {
@@ -359,7 +360,7 @@ button {
 }
 
 .streak-card {
-  width: min(368px, 100cqw - 48px);
+  width: min(340px, 100cqw - 48px);
   padding: 12px 16px 10px;
   border-radius: 16px;
   background: #ffffff;
@@ -682,6 +683,13 @@ button {
   text-align: center;
 }
 
+.leaderboard-error-detail {
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
 .leaderboard-retry {
   display: block;
   margin: 12px auto 0;
@@ -793,9 +801,34 @@ button {
   place-items: center;
   width: 36px;
   height: 36px;
+  overflow: hidden;
   border-radius: 10px;
   font-size: 17px;
   font-weight: 800;
+}
+
+.avatar-face {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.avatar-image {
+  display: none;
+  width: 100%;
+  height: 100%;
+  /* Snoovatars are full-body; keep the head in frame. */
+  object-fit: cover;
+  object-position: 50% 0;
+}
+
+.avatar.has-image .avatar-image {
+  display: block;
+}
+
+.avatar.has-image .avatar-initial {
+  display: none;
 }
 
 .avatar.is-solid {
@@ -1490,5 +1523,127 @@ button {
   .how-to-play.is-closing .how-to-play-card,
   .game-screen.is-showing-help .target-card {
     animation: none;
+  }
+}
+
+/* Main menu motion (see screens/menu_motion.ts). Quiet, slow touches that
+   stop for players who prefer reduced motion. */
+
+.daily-puzzle-card {
+  /* Depth for the date tile's calendar flip. */
+  perspective: 600px;
+}
+
+.daily-puzzle-date {
+  transform-origin: top center;
+}
+
+/* Countdown digits roll in one by one. */
+.menu-countdown {
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-countdown span {
+  display: inline-block;
+  white-space: pre;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The logo's occasional quarter turn. */
+  .brand-logo {
+    transition: rotate 700ms cubic-bezier(0.65, 0, 0.35, 1);
+  }
+
+  /* A ring radiates out of the streak icon and fades, until today's
+     puzzle is played... */
+  .streak-card.is-due .streak-icon-background {
+    position: relative;
+  }
+
+  .streak-card.is-due .streak-icon-background::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: 0 0 0 2px rgb(255 122 46 / 0.55);
+    pointer-events: none;
+    animation: streak-icon-ping 4000ms cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  }
+
+  /* ...then the flame just flickers now and then while there's a streak. */
+  .streak-card.is-lit:not(.is-due) .streak-flame {
+    transform-origin: 50% 90%;
+    animation: streak-flame-flicker 5000ms ease-in-out infinite;
+  }
+
+  /* The Play arrow leans forward every few seconds until today's done. */
+  .daily-puzzle-play-button.is-nudging .daily-puzzle-arrow {
+    animation: play-arrow-nudge 3600ms ease-in-out infinite;
+  }
+
+  /* Press feedback: a slight squash, like the game's buttons. */
+  .daily-puzzle-play-button,
+  .mode-button,
+  .community-challenges-card,
+  .make-your-own-button {
+    transition: scale 140ms ease-out;
+  }
+
+  .daily-puzzle-play-button:active,
+  .mode-button:active,
+  .community-challenges-card:active,
+  .make-your-own-button:active {
+    scale: 0.97;
+  }
+}
+
+@keyframes streak-icon-ping {
+  0% {
+    scale: 1;
+    opacity: 1;
+  }
+  /* Out and gone in ~1.4s, then a pause before the next ring. */
+  36%,
+  100% {
+    scale: 1.45;
+    opacity: 0;
+  }
+}
+
+@keyframes streak-flame-flicker {
+  0%,
+  70%,
+  100% {
+    scale: 1;
+    rotate: 0deg;
+  }
+  76% {
+    scale: 1.08 1.12;
+    rotate: -5deg;
+  }
+  82% {
+    scale: 0.97 1.02;
+    rotate: 4deg;
+  }
+  88% {
+    scale: 1.03 1.06;
+    rotate: -2deg;
+  }
+}
+
+@keyframes play-arrow-nudge {
+  0%,
+  72%,
+  100% {
+    translate: 0 0;
+  }
+  80% {
+    translate: 4px 0;
+  }
+  86% {
+    translate: 0 0;
+  }
+  92% {
+    translate: 3px 0;
   }
 }

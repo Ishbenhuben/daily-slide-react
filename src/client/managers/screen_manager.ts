@@ -8,7 +8,7 @@ import { ParManager } from './par_manager';
 import { StreakManager } from './streak_manager';
 import type { LeaderboardMode, LeaderboardResponse } from '../../shared/api';
 import { getChallenge, type Challenge } from '../challenge';
-import { shareResult } from '../share';
+import { isNativeApp, shareResult } from '../share';
 import { getPuzzleNumber } from '../../shared/post_puzzle_date';
 import type { Level } from './game_manager';
 import { createGameScreen } from '../screens/game_screen';
@@ -24,12 +24,24 @@ import {
   updateDailyPuzzlePar,
   updateStreakCard,
 } from '../screens/menu_screen';
+import {
+  animateMenuEntrance,
+  animateStreakCard,
+  renderCountdown,
+  setPlayNudge,
+  startMenuAmbience,
+} from '../screens/menu_motion';
 
 type ScreenTransition = 'none' | 'rise';
 
 export class ScreenManager {
   private readonly dailyLevelManager: DailyLevelManager;
   private readonly leaderboardManager = new LeaderboardManager();
+  /** Challenge links by mode and score, fetched ahead of a Share click. */
+  private readonly challengeLinks = new Map<
+    string,
+    Promise<string | undefined>
+  >();
   private readonly parManager = new ParManager();
   private readonly streakManager = new StreakManager();
   private countdownInterval: number | undefined;
@@ -64,6 +76,8 @@ export class ScreenManager {
       this.challenge
     );
     this.showScreen(menu);
+    animateMenuEntrance(menu);
+    startMenuAmbience(menu);
 
     void this.parManager
       .getPar('standard')
@@ -106,14 +120,21 @@ export class ScreenManager {
         }
         if (streak) {
           updateStreakCard(streakCard, streak);
+          animateStreakCard(streakCard, streak);
         } else {
           setStreakCardMessage(streakCard, 'Sign in to track your streak');
         }
+        // Nudge Play until today's puzzle is done.
+        setPlayNudge(
+          menu,
+          !streak?.completedDaysThisWeek.includes(streak.today)
+        );
       })
       .catch((error: unknown) => {
         console.error('Failed to load streak:', error);
         if (streakCard.isConnected) {
           setStreakCardMessage(streakCard, 'Unable to load your streak');
+          setPlayNudge(menu, true);
         }
       });
   }
@@ -134,6 +155,13 @@ export class ScreenManager {
         getLeaderboard: (selectedMode) =>
           this.leaderboardManager.getLeaderboard(selectedMode),
         ...(this.challenge ? { challenge: this.challenge } : {}),
+        // Fetch the challenge link early: Safari only lets a click copy if
+        // it doesn't wait on the network first.
+        onLoaded: (response) => {
+          if (response.player) {
+            void this.getChallengeLink(response.mode, response.player.moves);
+          }
+        },
         onBack: () => this.showMenu(),
         onShare: (shown) => void this.shareResult(puzzleNumber, shown),
       }),
@@ -185,6 +213,10 @@ export class ScreenManager {
       return;
     }
     const outcome = await shareResult({
+      challengeLink: await this.getChallengeLink(
+        shown.mode,
+        shown.player.moves
+      ),
       puzzleNumber,
       day: shown.day,
       mode: shown.mode,
@@ -198,6 +230,30 @@ export class ScreenManager {
     }
   }
 
+  /**
+   * A web link carrying the player's score as a challenge. The app's share
+   * sheet attaches the challenge itself, so it isn't needed there.
+   */
+  private getChallengeLink(
+    mode: LeaderboardMode,
+    moves: number
+  ): Promise<string | undefined> {
+    if (isNativeApp()) {
+      return Promise.resolve(undefined);
+    }
+    const key = `${mode}:${moves}`;
+    let link = this.challengeLinks.get(key);
+    if (!link) {
+      link = this.leaderboardManager.getShareLink(mode);
+      this.challengeLinks.set(key, link);
+    }
+    return link;
+  }
+
+  /**
+   * Submits the score, falling back to the plain leaderboard (with a note
+   * for the footer) if it can't be saved, e.g. when signed out.
+   */
   private async submitScore(
     mode: LeaderboardMode,
     moves: number,
@@ -265,7 +321,10 @@ export class ScreenManager {
       const minutes = Math.floor((remainingSeconds % 3600) / 60);
       const seconds = remainingSeconds % 60;
 
-      label.textContent = `Next twistie in ${formatTimePart(hours)}:${formatTimePart(minutes)}:${formatTimePart(seconds)}`;
+      renderCountdown(
+        label,
+        `Next twistie in ${formatTimePart(hours)}:${formatTimePart(minutes)}:${formatTimePart(seconds)}`
+      );
     };
 
     updateCountdown();

@@ -4,6 +4,7 @@ import type {
   LeaderboardResponse,
   LeaderboardScoreGroup,
   LeaderboardStanding,
+  ShareLinkRequest,
   SubmitLeaderboardScoreResponse,
 } from '../../shared/api';
 
@@ -17,6 +18,27 @@ export class ScoreSubmissionError extends Error {
     this.status = status;
   }
 }
+
+/** Why a leaderboard request failed, short enough to show players. */
+export class LeaderboardRequestError extends Error {
+  /** HTTP status, or undefined when the request never got an answer. */
+  readonly status: number | undefined;
+
+  constructor(reason: string, status?: number) {
+    super(reason);
+    this.name = 'LeaderboardRequestError';
+    this.status = status;
+  }
+
+  /** Worth trying again: no answer, a server error or rate limiting. */
+  get isRetryable(): boolean {
+    return (
+      this.status === undefined || this.status >= 500 || this.status === 429
+    );
+  }
+}
+
+const RETRY_DELAY_MS = 800;
 
 export class LeaderboardManager {
   async submitScore(
@@ -41,6 +63,32 @@ export class LeaderboardManager {
     return result;
   }
 
+  /**
+   * A link to this post carrying the player's saved score as a challenge,
+   * or undefined if the server can't make one (e.g. signed out).
+   */
+  async getShareLink(mode: LeaderboardMode): Promise<string | undefined> {
+    const request: ShareLinkRequest = { mode };
+    try {
+      const response = await fetch('/api/share-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+      });
+      if (!response.ok) {
+        console.warn(`Share link request failed (${response.status})`);
+        return undefined;
+      }
+      const result: unknown = await response.json();
+      return isRecord(result) && typeof result.url === 'string'
+        ? result.url
+        : undefined;
+    } catch (error: unknown) {
+      console.warn('Share link request failed:', error);
+      return undefined;
+    }
+  }
+
   /** True for subreddit mods; false on any failure. */
   async getCanSkip(): Promise<boolean> {
     try {
@@ -56,17 +104,54 @@ export class LeaderboardManager {
     }
   }
 
+  /** Loads a board, trying once more after a network or server error. */
   async getLeaderboard(mode: LeaderboardMode): Promise<LeaderboardResponse> {
-    const response = await fetch(`/api/leaderboard?mode=${mode}`);
+    try {
+      return await this.requestLeaderboard(mode);
+    } catch (error: unknown) {
+      if (!(error instanceof LeaderboardRequestError) || !error.isRetryable) {
+        throw error;
+      }
+      console.warn(`Leaderboard request failed, retrying: ${error.message}`);
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, RETRY_DELAY_MS)
+      );
+      return this.requestLeaderboard(mode);
+    }
+  }
+
+  private async requestLeaderboard(
+    mode: LeaderboardMode
+  ): Promise<LeaderboardResponse> {
+    let response: Response;
+    try {
+      response = await fetch(`/api/leaderboard?mode=${mode}`);
+    } catch (error: unknown) {
+      console.error('Leaderboard request got no response:', error);
+      throw new LeaderboardRequestError('no response');
+    }
     if (!response.ok) {
-      throw new Error(`Leaderboard request failed (${response.status})`);
+      // The server's error body, if any, for the console.
+      const body = await response.text().catch(() => '');
+      console.error(`Leaderboard request failed (${response.status}):`, body);
+      throw new LeaderboardRequestError(
+        `error ${response.status}`,
+        response.status
+      );
     }
 
-    const result: unknown = await response.json();
+    let result: unknown;
+    try {
+      result = await response.json();
+    } catch {
+      throw new LeaderboardRequestError('unreadable response', response.status);
+    }
     if (!isLeaderboardResponse(result)) {
-      throw new Error('Leaderboard request returned an invalid response');
+      // Usually a client and server from different releases (e.g. a cached
+      // page after an update); reloading fixes it.
+      console.error('Leaderboard response has an unexpected shape:', result);
+      throw new LeaderboardRequestError('unexpected response', response.status);
     }
-
     return result;
   }
 }
