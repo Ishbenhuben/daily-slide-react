@@ -32,6 +32,15 @@ const CHECK_ICON_SVG =
   '<path d="M2.5 6.2L5 8.5L9.5 3.5" stroke="#ffffff" stroke-width="2" ' +
   'stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
+// Circled question mark, drawn to match the back chevron's stroke.
+const HELP_ICON_SVG =
+  '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+  '<circle cx="12" cy="12" r="9.5" stroke="#1c1c1c" stroke-width="2.2"/>' +
+  '<path d="M9.4 9.4C9.4 7.9 10.6 6.9 12 6.9C13.4 6.9 14.6 7.9 14.6 9.3C14.6 ' +
+  '11.3 12 11.5 12 13.6" stroke="#1c1c1c" stroke-width="2.2" ' +
+  'stroke-linecap="round" stroke-linejoin="round"/>' +
+  '<circle cx="12" cy="17" r="1.3" fill="#1c1c1c"/></svg>';
+
 type TargetBoardsRow = {
   container: HTMLElement;
   markSatisfiedGoal: (goalIndex: number) => void;
@@ -83,7 +92,11 @@ export function createGameScreen(
     ),
     createElement('p', 'game-title-date', formatPuzzleDay(day))
   );
-  header.append(createBackButton(onBackToMenu), title);
+  const helpButton = createElement('button', 'icon-button help-button');
+  helpButton.type = 'button';
+  helpButton.setAttribute('aria-label', 'How to play');
+  helpButton.innerHTML = HELP_ICON_SVG;
+  header.append(createBackButton(onBackToMenu), title, helpButton);
 
   // Stats: moves so far, par, and targets matched.
   const createStat = (label: string, value: HTMLElement): HTMLElement => {
@@ -257,24 +270,34 @@ export function createGameScreen(
     });
   }
 
-  screen.classList.add('is-showing-help');
-  let stopWatchingOverlap = (): void => {};
-  const helpModal = createHowToPlayModal({
-    // Fade the target highlight out alongside the backdrop, then drop the
-    // lifted z-index once the backdrop is gone.
-    onClosing: () => screen.classList.add('is-hiding-help'),
-    onClose: () => {
-      stopWatchingOverlap();
-      screen.classList.remove(
-        'is-showing-help',
-        'is-hiding-help',
-        'help-covers-instruction',
-        'help-covers-targets'
-      );
-    },
-  });
-  screen.append(helpModal);
-  stopWatchingOverlap = watchHelpOverlap(screen, helpModal);
+  let isHelpOpen = false;
+  const openHelp = (): void => {
+    if (isHelpOpen) {
+      return;
+    }
+    isHelpOpen = true;
+    screen.classList.add('is-showing-help');
+    let stopWatchingOverlap = (): void => {};
+    const helpModal = createHowToPlayModal({
+      // Fade the target highlight out alongside the backdrop, then drop the
+      // lifted z-index once the backdrop is gone.
+      onClosing: () => screen.classList.add('is-hiding-help'),
+      onClose: () => {
+        stopWatchingOverlap();
+        screen.classList.remove(
+          'is-showing-help',
+          'is-hiding-help',
+          'help-covers-instruction',
+          'help-covers-targets'
+        );
+        isHelpOpen = false;
+      },
+    });
+    screen.append(helpModal);
+    stopWatchingOverlap = watchHelpOverlap(screen, helpModal);
+  };
+  helpButton.addEventListener('click', openHelp);
+  openHelp();
 
   return screen;
 }

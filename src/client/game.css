@@ -363,12 +363,18 @@ button {
   align-items: center;
 }
 
-.game-header .back-button {
+.game-header .back-button,
+.game-header .help-button {
   position: static;
   width: 36px;
   height: 36px;
   border: 0;
   border-radius: 10px;
+}
+
+/* Bare icon, no white box. */
+.game-header .help-button {
+  background: transparent;
 }
 
 .game-title {
