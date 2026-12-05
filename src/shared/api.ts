@@ -19,6 +19,11 @@ export type DecrementResponse = {
 
 export type LeaderboardMode = "standard" | "challenge";
 
+export const DEFAULT_LEVEL_PARS: Readonly<Record<LeaderboardMode, number>> = {
+  standard: 50,
+  challenge: 90,
+};
+
 /** Everyone who finished with the same move count. */
 export type LeaderboardScoreGroup = {
   moves: number;
@@ -57,6 +62,22 @@ export type ShareLinkResponse = {
   url: string;
 };
 
+export type LevelParResponse = {
+  day: string;
+  mode: LeaderboardMode;
+  par: number;
+};
+
+export type StreakStats = {
+  currentStreak: number;
+  bestStreak: number;
+};
+
+export type StreakResponse = StreakStats & {
+  today: string;
+  completedDaysThisWeek: string[];
+};
+
 export type SubmitLeaderboardScoreRequest = {
   mode: LeaderboardMode;
   moves: number;
@@ -65,4 +86,5 @@ export type SubmitLeaderboardScoreRequest = {
 export type SubmitLeaderboardScoreResponse = LeaderboardResponse & {
   bestScore: number;
   isPersonalBest: boolean;
+  par: number;
 };

@@ -152,23 +152,34 @@ button {
   border: 0;
 }
 
-/* Title above, grid centred on screen, buttons below. */
+/* Heading above the daily puzzle, streak and mode actions. */
 .menu-body {
   position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-rows: 1fr auto 1fr;
-  justify-items: center;
+  inset: 72px 0 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
 }
 
-.menu-grid-heading {
-  align-self: center;
-  margin-top: 50px;
+.menu-countdown {
+  position: absolute;
+  right: 0;
+  bottom: 12px;
+  left: 0;
+  color: #686868;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.menu-heading {
+  flex: 0 0 auto;
   width: min(340px, 100cqw - 48px);
   text-align: left;
 }
 
-.menu-grid-title {
+.menu-title {
   margin-top: 8px;
   max-width: 280px;
   font-size: 26px;
@@ -218,17 +229,230 @@ button {
 }
 
 .menu-buttons {
-  align-self: start;
-  margin-top: 32px;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 18px;
 }
 
-.menu-mode-buttons {
+.daily-puzzle-card {
+  position: relative;
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(340px, 100cqw - 48px);
+  min-height: 124px;
+  padding: 10px 24px 10px 12px;
+  overflow: hidden;
+  border-radius: 14px;
+  color: #ffffff;
+  background: #2d63e0;
+}
+
+.daily-puzzle-details {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.daily-puzzle-number {
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: #5b86e8;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.daily-puzzle-title {
+  margin-top: 7px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.daily-puzzle-subtitle {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.par-separator {
+  margin: 0 6px;
+}
+
+.daily-puzzle-play-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  margin-top: 9px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  color: #1c1c1c;
+  background: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.daily-puzzle-arrow {
+  width: 7px;
+  height: 12px;
+  filter: brightness(0);
+}
+
+.daily-puzzle-date {
+  position: absolute;
+  top: 50%;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 74px;
+  height: 76px;
+  transform: translateY(-50%) rotate(4deg);
+  border-radius: 15px;
+  color: #111111;
+  background: #ffffff;
+}
+
+.daily-puzzle-date::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 11px;
+  border-radius: 15px 15px 0 0;
+  background: linear-gradient(
+    90deg,
+    #ffc21a 0 25%,
+    #e8364a 25% 50%,
+    #16b364 50% 75%,
+    #111111 75%
+  );
+  content: '';
+}
+
+.daily-puzzle-month {
+  margin-top: 8px;
+  color: #e8364a;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.daily-puzzle-day {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.streak-card {
+  width: min(368px, 100cqw - 48px);
+  padding: 12px 16px 10px;
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.streak-summary {
+  display: flex;
+  align-items: center;
   gap: 12px;
+  min-width: 0;
+}
+
+.streak-icon-background {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #ffddc9;
+}
+
+.streak-flame {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+.streak-details {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.streak-title {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.streak-subtitle {
+  margin-top: 2px;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.streak-best {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  color: #626779;
+  font-size: 11px;
+}
+
+.streak-best-value {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.streak-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 9px;
+}
+
+.streak-week-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.streak-weekday {
+  color: #626779;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.streak-day-marker {
+  width: 100%;
+  max-width: 32px;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  background: #eee8da;
+}
+
+.streak-day-marker.is-complete {
+  background: #16b364;
+}
+
+.streak-day-marker.is-today {
+  border: 2px dashed #1c1c1c;
+  background: #ffffff;
 }
 
 .mode-button {
@@ -241,31 +465,130 @@ button {
   cursor: pointer;
 }
 
-.community-button {
+.menu-buttons .mode-button {
+  width: min(340px, 100cqw - 48px);
+  justify-content: space-between;
+  padding: 0 12px;
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.menu-buttons .mode-button,
+.community-challenges-card {
+  height: 54px;
+}
+
+.challenge-mode-button {
+  display: flex;
+  align-items: center;
+}
+
+.challenge-button-copy {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-start;
   gap: 2px;
-  width: min(280px, 100cqw - 48px);
-  height: 56px;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: #f3f4f6;
 }
 
-.community-title {
-  color: #6b7280;
-  font-size: 18px;
-  font-weight: 600;
+.challenge-button-title {
+  line-height: 1;
 }
 
-.community-subtitle {
-  color: #9ca3af;
+.challenge-button-par {
   font-size: 11px;
   font-weight: 500;
 }
 
+.challenge-button-subtitle {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.challenge-button-arrow {
+  display: block;
+  width: 7px;
+  height: 12px;
+}
+
+.community-challenges-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(340px, 100cqw - 48px);
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #ffc21a;
+  text-align: left;
+  cursor: pointer;
+}
+
+.community-challenges-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.community-challenges-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.community-challenges-subtitle {
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.community-challenges-arrow {
+  display: block;
+  width: 7px;
+  height: 12px;
+  margin-left: 12px;
+  filter: brightness(0);
+}
+
+.make-your-own-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(340px, 100cqw - 48px);
+  min-height: 58px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.make-your-own-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.make-your-own-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.make-your-own-subtitle {
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.make-your-own-button {
+  height: 36px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: #eee8da;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Leaderboard */
 /* Leaderboard: header, mode tabs, a scrolling body (histogram + ranking)
    and the player's own rank pinned at the bottom. */
 

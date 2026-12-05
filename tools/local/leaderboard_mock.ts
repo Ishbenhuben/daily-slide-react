@@ -1,9 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import type {
+  LevelParResponse,
   LeaderboardMode,
+  LeaderboardResponse,
+  StreakResponse,
   SubmitLeaderboardScoreResponse,
 } from '../../src/shared/api.ts';
+import { DEFAULT_LEVEL_PARS } from '../../src/shared/api.ts';
+import { calculateStreak, getUtcDayNumber } from '../../src/shared/streak.ts';
 import {
   createChallengeLink,
   getLeaderboardKey,
@@ -13,9 +18,8 @@ import {
   type LeaderboardStore,
 } from '../../src/shared/leaderboard.ts';
 
-// In-memory copy of `/api/leaderboard` for local runs. Scores reset when the
-// dev server restarts and never touch Reddit or Redis. Reads go through the
-// same readLeaderboard as the server, against a tiny in-memory "Redis".
+// In-memory leaderboard and streak APIs for local runs. Data resets when the
+// dev server restarts and never touches Reddit or Redis.
 
 const LOCAL_USER_ID = 't2_local';
 // A valid Reddit-style name, so shared challenges round-trip locally.
@@ -62,6 +66,9 @@ const SEED_NAMES = [
   'flipflop',
   'onemore',
 ];
+
+const completedPuzzleDays = new Set<string>();
+const parRuns = new Map<string, Map<string, number>>();
 
 // Players per score, from the seeded best score down.
 const SEED_DISTRIBUTION = [1, 2, 4, 7, 11, 14, 12, 9, 6, 4, 2, 1, 0, 1];
@@ -155,6 +162,43 @@ export function localLeaderboardApi(): Plugin {
           sendJson(res, 500, { status: 'error', message: 'Mock failure' });
         });
       });
+      server.middlewares.use('/api/streak', (req, res) => {
+        try {
+          if (req.method !== 'GET') {
+            return sendJson(res, 405, {
+              status: 'error',
+              message: 'Method not allowed',
+            });
+          }
+
+          return sendJson(res, 200, readStreak());
+        } catch (error) {
+          console.error('Local streak mock failed:', error);
+          return sendJson(res, 500, {
+            status: 'error',
+            message: 'Mock failure',
+          });
+        }
+      });
+      server.middlewares.use('/api/par', (req, res) => {
+        const mode = new URL(req.url ?? '', 'http://local').searchParams.get(
+          'mode'
+        );
+        if (req.method !== 'GET' || !isMode(mode)) {
+          return sendJson(res, 400, {
+            status: 'error',
+            message: 'A valid level mode is required',
+          });
+        }
+
+        const day = getDay(req);
+        const response: LevelParResponse = {
+          day,
+          mode,
+          par: readPar(day, mode),
+        };
+        return sendJson(res, 200, response);
+      });
     },
   };
 }
@@ -202,9 +246,14 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       LOCAL_USERNAME,
       body.moves
     );
+    recordParRun(day, body.mode, playerId, body.moves);
+    if (getPageParam(req, 'date') === getCurrentUtcDay()) {
+      completedPuzzleDays.add(day);
+    }
     const response: SubmitLeaderboardScoreResponse = {
       ...(await read(day, body.mode, playerId)),
       ...saved,
+      par: readPar(day, body.mode),
     };
     return sendJson(res, 200, response);
   }
@@ -275,9 +324,60 @@ function read(
   day: string,
   mode: LeaderboardMode,
   playerId: string | undefined
-) {
+): Promise<LeaderboardResponse> {
   getScores(day, mode);
   return readLeaderboard(store, day, mode, playerId);
+}
+
+function getParRunsKey(day: string, mode: LeaderboardMode): string {
+  return `${day}:${mode}`;
+}
+
+function recordParRun(
+  day: string,
+  mode: LeaderboardMode,
+  playerId: string,
+  moves: number
+): void {
+  const key = getParRunsKey(day, mode);
+  let runs = parRuns.get(key);
+  if (!runs) {
+    runs = new Map();
+    parRuns.set(key, runs);
+  }
+  if (!runs.has(playerId)) {
+    runs.set(playerId, moves);
+  }
+}
+
+function readPar(day: string, mode: LeaderboardMode): number {
+  const runs = parRuns.get(getParRunsKey(day, mode));
+  if (!runs || runs.size === 0) {
+    return DEFAULT_LEVEL_PARS[mode];
+  }
+
+  const totalMoves = [...runs.values()].reduce(
+    (total, moves) => total + moves,
+    0
+  );
+  return Math.round(totalMoves / runs.size);
+}
+
+function readStreak(): StreakResponse {
+  const today = getCurrentUtcDay();
+  const completedDays = [...completedPuzzleDays];
+  const todayNumber = getUtcDayNumber(today);
+  const weekday = new Date(`${today}T00:00:00.000Z`).getUTCDay();
+  const sundayNumber = todayNumber - weekday;
+
+  return {
+    ...calculateStreak(completedDays, today),
+    today,
+    completedDaysThisWeek: completedDays.filter((day) => {
+      const dayNumber = getUtcDayNumber(day);
+      return dayNumber >= sundayNumber && dayNumber <= sundayNumber + 6;
+    }),
+  };
 }
 
 // The client doesn't send these, so they're read from the page URL.
@@ -297,6 +397,10 @@ function getDay(req: IncomingMessage): string {
   return date && /^\d{4}-\d{2}-\d{2}$/.test(date)
     ? date
     : new Date().toISOString().slice(0, 10);
+}
+
+function getCurrentUtcDay(): string {
+  return new Date().toISOString().slice(0, 10);
 }
 
 function isMode(value: unknown): value is LeaderboardMode {

@@ -4,6 +4,8 @@ import {
   LeaderboardManager,
   ScoreSubmissionError,
 } from './leaderboard_manager';
+import { ParManager } from './par_manager';
+import { StreakManager } from './streak_manager';
 import type { LeaderboardMode, LeaderboardResponse } from '../../shared/api';
 import { getChallenge, type Challenge } from '../challenge';
 import { isNativeApp, shareResult } from '../share';
@@ -15,7 +17,13 @@ import {
   type LeaderboardResults,
 } from '../screens/leaderboard_screen';
 import { riseOver } from '../screens/juice';
-import { createMenuScreen } from '../screens/menu_screen';
+import {
+  createMenuScreen,
+  setStreakCardMessage,
+  updateChallengePar,
+  updateDailyPuzzlePar,
+  updateStreakCard,
+} from '../screens/menu_screen';
 
 type ScreenTransition = 'none' | 'rise';
 
@@ -27,6 +35,9 @@ export class ScreenManager {
     string,
     Promise<string | undefined>
   >();
+  private readonly parManager = new ParManager();
+  private readonly streakManager = new StreakManager();
+  private countdownInterval: number | undefined;
   /** A score to beat, when the post was opened from someone's share. */
   private readonly challenge: Challenge | undefined;
 
@@ -43,22 +54,68 @@ export class ScreenManager {
   }
 
   private showMenu(): void {
-    this.showScreen(
-      createMenuScreen(
-        () =>
-          this.showGame(this.dailyLevelManager.getStandardLevel(), 'standard'),
-        () =>
-          this.showGame(
-            this.dailyLevelManager.getChallengeLevel(),
-            'challenge'
-          ),
-        () => this.showLeaderboard(),
-        // TODO: replace with a settings screen (theme, sound, haptics).
-        () => showToast('Settings coming soon'),
-        this.dailyLevelManager.getPuzzleDate(),
-        this.challenge
-      )
+    const menu = createMenuScreen(
+      () => void this.openGame('standard'),
+      () => void this.openGame('challenge'),
+      () => this.showLeaderboard(),
+      this.dailyLevelManager.getPuzzleDate(),
+      () => showToast('Community challenges are coming soon'),
+      () => showToast('Board creation is coming soon'),
+      this.challenge
     );
+    this.showScreen(menu);
+
+    void this.parManager
+      .getPar('standard')
+      .then((par) => {
+        if (menu.isConnected) {
+          updateDailyPuzzlePar(menu, par);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('Failed to load standard par for menu:', error);
+      });
+
+    void this.parManager
+      .getPar('challenge')
+      .then((par) => {
+        if (menu.isConnected) {
+          updateChallengePar(menu, par);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('Failed to load challenge par for menu:', error);
+      });
+
+    const countdown = menu.querySelector<HTMLElement>('.menu-countdown');
+    if (!countdown) {
+      throw new Error('Menu countdown was not found');
+    }
+    this.startCountdown(countdown);
+
+    const streakCard = menu.querySelector<HTMLElement>('.streak-card');
+    if (!streakCard) {
+      throw new Error('Menu streak card was not found');
+    }
+
+    void this.streakManager
+      .getStreak()
+      .then((streak) => {
+        if (!streakCard.isConnected) {
+          return;
+        }
+        if (streak) {
+          updateStreakCard(streakCard, streak);
+        } else {
+          setStreakCardMessage(streakCard, 'Sign in to track your streak');
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('Failed to load streak:', error);
+        if (streakCard.isConnected) {
+          setStreakCardMessage(streakCard, 'Unable to load your streak');
+        }
+      });
   }
 
   private showLeaderboard(
@@ -104,6 +161,22 @@ export class ScreenManager {
     );
   }
 
+  private async openGame(mode: LeaderboardMode): Promise<void> {
+    const level =
+      mode === 'standard'
+        ? this.dailyLevelManager.getStandardLevel()
+        : this.dailyLevelManager.getChallengeLevel();
+
+    try {
+      level.par = await this.parManager.getPar(mode);
+    } catch (error) {
+      console.error(`Failed to load ${mode} par:`, error);
+      showToast('Could not load the updated par; using the current value');
+    }
+
+    this.showGame(level, mode);
+  }
+
   /** Shares a Wordle-style summary of the player's result. */
   private async shareResult(
     puzzleNumber: number,
@@ -128,7 +201,6 @@ export class ScreenManager {
       player: shown.player,
       totalPlayers: shown.totalPlayers,
     });
-    // The share sheet is its own confirmation.
     if (outcome === 'copied') {
       showToast('Copied your result');
     } else if (outcome === 'failed') {
@@ -185,6 +257,10 @@ export class ScreenManager {
     next: HTMLElement,
     transition: ScreenTransition = 'none'
   ): void {
+    if (this.countdownInterval !== undefined) {
+      window.clearInterval(this.countdownInterval);
+      this.countdownInterval = undefined;
+    }
     const previous = this.host.firstElementChild;
     if (transition === 'rise' && previous) {
       // Keep the old screen visible (but inert) underneath while the new
@@ -202,4 +278,31 @@ export class ScreenManager {
     }
     this.host.replaceChildren(next);
   }
+
+  private startCountdown(label: HTMLElement): void {
+    const updateCountdown = (): void => {
+      const now = new Date();
+      const nextUtcMidnight = Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate() + 1
+      );
+      const remainingSeconds = Math.max(
+        0,
+        Math.ceil((nextUtcMidnight - now.getTime()) / 1000)
+      );
+      const hours = Math.floor(remainingSeconds / 3600);
+      const minutes = Math.floor((remainingSeconds % 3600) / 60);
+      const seconds = remainingSeconds % 60;
+
+      label.textContent = `Next twistie in ${formatTimePart(hours)}:${formatTimePart(minutes)}:${formatTimePart(seconds)}`;
+    };
+
+    updateCountdown();
+    this.countdownInterval = window.setInterval(updateCountdown, 1000);
+  }
+}
+
+function formatTimePart(value: number): string {
+  return String(value).padStart(2, '0');
 }

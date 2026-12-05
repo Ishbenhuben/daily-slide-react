@@ -183,6 +183,9 @@ function isSubmitLeaderboardScoreResponse(
     typeof value.bestScore === 'number' &&
     Number.isSafeInteger(value.bestScore) &&
     typeof value.isPersonalBest === 'boolean' &&
+    typeof value.par === 'number' &&
+    Number.isSafeInteger(value.par) &&
+    value.par > 0 &&
     isLeaderboardResponse(value)
   );
 }

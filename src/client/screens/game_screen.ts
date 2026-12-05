@@ -19,8 +19,6 @@ import {
 // Must match the `.board-grid` gap in game.css.
 const TILE_GAP = 4;
 const SLIDE_ANIMATION_MS = 180;
-// TODO: replace with computed par once there's a solver.
-const PAR_PLACEHOLDER = '–';
 const CHECK_ICON_SVG =
   '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">' +
   '<path d="M2.5 6.2L5 8.5L9.5 3.5" stroke="#ffffff" stroke-width="2" ' +
@@ -105,7 +103,7 @@ export function createGameScreen<Results>(
   const movesNumber = createElement('span', 'stat-number', '0');
   movesValue.append(movesNumber);
   const parValue = createElement('p', 'stat-value stat-value-par');
-  parValue.append(createElement('span', 'stat-number', PAR_PLACEHOLDER));
+  parValue.append(createElement('span', 'stat-number', String(level.par)));
   const targetValue = createElement('p', 'stat-value');
   const targetNumber = createElement('span', 'stat-number', '0');
   targetValue.append(
