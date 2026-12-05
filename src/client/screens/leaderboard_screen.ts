@@ -28,6 +28,9 @@ const MODES: readonly { mode: LeaderboardMode; label: string }[] = [
   { mode: 'challenge', label: 'Challenge' },
 ];
 
+/** Username -> avatar image URL. */
+type Avatars = Readonly<Record<string, string>>;
+
 /** A leaderboard, plus a note for the footer when the player isn't on it. */
 export type LeaderboardResults = {
   response: LeaderboardResponse;
@@ -156,6 +159,7 @@ export function createLeaderboardScreen(
     shown = response;
     options.onLoaded?.(response);
     const { scoreGroups, player, totalPlayers } = response;
+    const avatars = response.avatars ?? {};
     if (scoreGroups.length === 0) {
       body.replaceChildren(
         createElement(
@@ -170,6 +174,7 @@ export function createLeaderboardScreen(
       const podium = createPodium(
         scoreGroups.slice(0, PODIUM_SIZE),
         player,
+        avatars,
         cyclers
       );
       const rest = scoreGroups.slice(PODIUM_SIZE);
@@ -182,11 +187,13 @@ export function createLeaderboardScreen(
         body.prepend(createElement('p', 'challenge-banner', `🎯 ${message}`));
       }
       if (rest.length > 0) {
-        body.append(createScoreRows(rest, PODIUM_SIZE, player, cyclers));
+        body.append(
+          createScoreRows(rest, PODIUM_SIZE, player, avatars, cyclers)
+        );
       }
       cycleNames(cyclers, () => isCurrentLoad(id));
     }
-    renderFooter(footer, player, totalPlayers, notice);
+    renderFooter(footer, player, totalPlayers, notice, avatars);
     riseIn(footer, 200);
   }
 
@@ -204,6 +211,7 @@ export function createLeaderboardScreen(
 function createPodium(
   groups: readonly LeaderboardScoreGroup[],
   player: LeaderboardStanding | null,
+  avatars: Avatars,
   cyclers: NameCycler[]
 ): HTMLElement {
   const podium = createElement('div', 'podium');
@@ -227,10 +235,10 @@ function createPodium(
       crown.setAttribute('aria-label', 'Top score');
       who.append(crown);
     }
-    const { avatar, initial } = createCyclingAvatar(names, 'avatar is-solid');
+    const avatar = createAvatar(names[0] ?? '?', 'avatar is-solid', avatars);
     const name = createElement('p', 'podium-name', names[0] ?? '');
     who.append(
-      avatar,
+      avatar.element,
       name,
       createElement('p', 'podium-moves', swipesLabel(group.moves))
     );
@@ -249,7 +257,7 @@ function createPodium(
     growUp(block, delay);
     riseIn(who, delay + 140);
     if (names.length > 1) {
-      cyclers.push({ initial, name, names });
+      cyclers.push({ avatar, name, names });
     }
   }
   return podium;
@@ -260,6 +268,7 @@ function createScoreRows(
   groups: readonly LeaderboardScoreGroup[],
   firstPlace: number,
   player: LeaderboardStanding | null,
+  avatars: Avatars,
   cyclers: NameCycler[]
 ): HTMLElement {
   const list = createElement('ol', 'ranking');
@@ -268,7 +277,7 @@ function createScoreRows(
     const row = createElement('li', 'ranking-row');
     row.classList.toggle('is-player', player?.moves === group.moves);
 
-    const { avatar, initial } = createCyclingAvatar(names, 'avatar is-soft');
+    const avatar = createAvatar(names[0] ?? '?', 'avatar is-soft', avatars);
     const who = createElement('div', 'ranking-who');
     const name = createElement('span', 'ranking-name', names[0] ?? '');
     who.append(name);
@@ -280,14 +289,14 @@ function createScoreRows(
 
     row.append(
       createElement('span', 'ranking-rank', String(firstPlace + index + 1)),
-      avatar,
+      avatar.element,
       who,
       createElement('span', 'ranking-moves', swipesLabel(group.moves))
     );
     list.append(row);
     riseIn(row, 420 + index * 40);
     if (names.length > 1) {
-      cyclers.push({ initial, name, names });
+      cyclers.push({ avatar, name, names });
     }
   });
   return list;
@@ -306,21 +315,8 @@ function namesFor(
     : [...group.usernames];
 }
 
-// The letter sits in its own span so only it fades when names cycle; the
-// coloured square stays put.
-function createCyclingAvatar(
-  names: readonly string[],
-  className: string
-): { avatar: HTMLElement; initial: HTMLElement } {
-  const avatar = createElement('span', className);
-  avatar.setAttribute('aria-hidden', 'true');
-  const initial = createElement('span', '', getInitial(names[0] ?? '?'));
-  avatar.append(initial);
-  return { avatar, initial };
-}
-
 type NameCycler = {
-  initial: HTMLElement;
+  avatar: AvatarView;
   name: HTMLElement;
   names: readonly string[];
 };
@@ -344,11 +340,11 @@ function cycleNames(
         if (!isLive()) {
           return;
         }
-        for (const { initial, name, names } of cyclers) {
+        for (const { avatar, name, names } of cyclers) {
           const username = names[step % names.length] ?? '';
           if (name.textContent !== username) {
-            crossfadeText([initial, name], () => {
-              initial.textContent = getInitial(username);
+            crossfadeText([avatar.face, name], () => {
+              avatar.show(username);
               name.textContent = username;
             });
           }
@@ -366,7 +362,8 @@ function renderFooter(
   footer: HTMLElement,
   player: LeaderboardStanding | null | undefined,
   totalPlayers: number,
-  message?: string
+  message?: string,
+  avatars: Avatars = {}
 ): void {
   const detail = createElement('div', 'your-rank-detail');
 
@@ -378,7 +375,7 @@ function renderFooter(
     );
     footer.replaceChildren(
       createElement('span', 'your-rank-number', `#${player.rank}`),
-      createAvatar(player.username, 'avatar is-inverse'),
+      createAvatar(player.username, 'avatar is-inverse', avatars).element,
       detail,
       createElement('span', 'your-rank-moves', swipesLabel(player.moves))
     );
@@ -395,7 +392,7 @@ function renderFooter(
   );
   footer.replaceChildren(
     createElement('span', 'your-rank-number', '#–'),
-    createAvatar('?', 'avatar is-inverse'),
+    createAvatar('?', 'avatar is-inverse', {}).element,
     detail
   );
 }
@@ -418,10 +415,49 @@ function describeStanding(
   };
 }
 
-function createAvatar(username: string, className: string): HTMLElement {
-  const avatar = createElement('span', className, getInitial(username));
-  avatar.setAttribute('aria-hidden', 'true');
-  return avatar;
+type AvatarView = {
+  element: HTMLElement;
+  /** What fades when names cycle; the coloured square stays put. */
+  face: HTMLElement;
+  show: (username: string) => void;
+};
+
+// The player's Reddit avatar when there is one and it loads; otherwise the
+// first letter of their name.
+function createAvatar(
+  username: string,
+  className: string,
+  avatars: Avatars
+): AvatarView {
+  const element = createElement('span', className);
+  element.setAttribute('aria-hidden', 'true');
+  const face = createElement('span', 'avatar-face');
+  const initial = createElement('span', 'avatar-initial');
+  const image = createElement('img', 'avatar-image');
+  image.alt = '';
+  image.decoding = 'async';
+  image.referrerPolicy = 'no-referrer';
+  image.addEventListener('load', () => element.classList.add('has-image'));
+  image.addEventListener('error', () => element.classList.remove('has-image'));
+  face.append(initial, image);
+  element.append(face);
+
+  const show = (name: string): void => {
+    initial.textContent = getInitial(name);
+    const url = avatars[name];
+    if (url && image.src === url && image.complete && image.naturalWidth > 0) {
+      element.classList.add('has-image');
+      return;
+    }
+    element.classList.remove('has-image');
+    if (url) {
+      image.src = url;
+    } else {
+      image.removeAttribute('src');
+    }
+  };
+  show(username);
+  return { element, face, show };
 }
 
 /** The first letter or digit of a name, upper-cased ("?" if none). */

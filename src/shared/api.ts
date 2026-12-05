@@ -56,6 +56,8 @@ export type LeaderboardResponse = {
   totalPlayers: number;
   /** Null when the player hasn't finished this puzzle (or isn't signed in). */
   player: LeaderboardStanding | null;
+  /** Username -> Reddit avatar image URL, for the names that have one. */
+  avatars?: Record<string, string>;
 };
 
 export type ShareLinkRequest = {

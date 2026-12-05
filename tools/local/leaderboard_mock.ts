@@ -320,13 +320,41 @@ function getScores(day: string, mode: LeaderboardMode): Map<string, number> {
   return scores;
 }
 
-function read(
+async function read(
   day: string,
   mode: LeaderboardMode,
   playerId: string | undefined
 ): Promise<LeaderboardResponse> {
   getScores(day, mode);
-  return readLeaderboard(store, day, mode, playerId);
+  const response = await readLeaderboard(store, day, mode, playerId);
+  return { ...response, avatars: mockAvatars(response) };
+}
+
+// Stand-ins for snoovatars. Every third name has none, to show the fallback.
+const AVATAR_COLORS = ['#ff4500', '#2d63e0', '#14a37f', '#9b59d0', '#e8364a'];
+function mockAvatars(response: LeaderboardResponse): Record<string, string> {
+  const names = [
+    ...response.scoreGroups.flatMap(({ usernames }) => usernames),
+    ...(response.player ? [response.player.username] : []),
+  ];
+  const avatars: Record<string, string> = {};
+  for (const name of new Set(names)) {
+    const hash = [...name].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+    if (hash % 3 === 0 && name !== LOCAL_USERNAME) {
+      continue;
+    }
+    const color = AVATAR_COLORS[hash % AVATAR_COLORS.length] ?? '#ff4500';
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">' +
+      `<rect width="40" height="40" fill="${color}"/>` +
+      '<ellipse cx="20" cy="24" rx="13" ry="10" fill="#fff"/>' +
+      '<circle cx="15" cy="23" r="2.2" fill="#ff4500"/>' +
+      '<circle cx="25" cy="23" r="2.2" fill="#ff4500"/>' +
+      '<circle cx="27" cy="7" r="3" fill="#fff"/>' +
+      '<path d="M20 14l3-7" stroke="#fff" stroke-width="1.6"/></svg>';
+    avatars[name] = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  }
+  return avatars;
 }
 
 function getParRunsKey(day: string, mode: LeaderboardMode): string {

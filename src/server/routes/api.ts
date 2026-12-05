@@ -19,6 +19,7 @@ import {
   readLeaderboard,
   saveScore,
 } from '../../shared/leaderboard';
+import { withAvatars } from '../core/avatars';
 import { getPostPuzzleDate } from '../../shared/post_puzzle_date';
 import { calculateStreak, getUtcDayNumber } from '../../shared/streak';
 
@@ -139,13 +140,8 @@ api.get('/leaderboard', async (c) => {
   const day =
     getPostPuzzleDate(context.postData?.puzzleDate) ?? getCurrentUtcDay();
   try {
-    const leaderboard = await readLeaderboard(
-      redis,
-      day,
-      mode,
-      context.userId
-    );
-    return c.json<LeaderboardResponse>(leaderboard);
+    const leaderboard = await readLeaderboard(redis, day, mode, context.userId);
+    return c.json<LeaderboardResponse>(await withAvatars(leaderboard));
   } catch (error) {
     console.error(`Leaderboard read failed for ${day}/${mode}:`, error);
     return c.json<ErrorResponse>(
@@ -260,12 +256,9 @@ api.post('/leaderboard', async (c) => {
     const par = await recordLevelCompletion(day, mode, userId, moves);
     await recordPuzzleCompletion(userId, postPuzzleDate);
     const leaderboard = await readLeaderboard(redis, day, mode, userId);
-    return c.json<SubmitLeaderboardScoreResponse>({
-      ...leaderboard,
-      bestScore,
-      isPersonalBest,
-      par,
-    });
+    return c.json<SubmitLeaderboardScoreResponse>(
+      await withAvatars({ ...leaderboard, bestScore, isPersonalBest, par })
+    );
   } catch (error) {
     console.error(`Leaderboard submission failed for ${day}/${mode}:`, error);
     return c.json<ErrorResponse>(
