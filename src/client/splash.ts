@@ -35,11 +35,12 @@ if (challenge && tagline) {
 
 const boardSize = 6;
 const tileColors = ['#ffcd38', '#ff4d61', '#3c79ff', '#2ecf7d'];
-const tiles: {
+type SplashTile = {
   element: HTMLSpanElement;
   row: number;
   column: number;
-}[] = [];
+};
+const tiles: SplashTile[] = [];
 
 for (let row = 0; row < boardSize; row += 1) {
   for (let column = 0; column < boardSize; column += 1) {
@@ -57,58 +58,107 @@ for (let row = 0; row < boardSize; row += 1) {
   }
 }
 
-const positionTiles = (): void => {
+const getStride = (): number => {
   const gap = 8;
   const tileSize =
     (backgroundBoard.clientWidth - gap * (boardSize - 1)) / boardSize;
-  const stride = tileSize + gap;
+  return tileSize + gap;
+};
 
+const positionTile = (
+  tile: SplashTile,
+  axis?: 'row' | 'column',
+  offset = 0
+): void => {
+  const stride = getStride();
+  const offsetX = axis === 'row' ? offset : 0;
+  const offsetY = axis === 'column' ? offset : 0;
+  tile.element.style.transform =
+    `translate3d(${tile.column * stride + offsetX}px, ` +
+    `${tile.row * stride + offsetY}px, 0)`;
+};
+
+const positionTiles = (): void => {
   for (const tile of tiles) {
-    tile.element.style.transform = `translate3d(${tile.column * stride}px, ${tile.row * stride}px, 0)`;
+    positionTile(tile);
   }
 };
 
 positionTiles();
 window.addEventListener('resize', positionTiles);
-requestAnimationFrame(() => backgroundBoard.classList.add('is-ready'));
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 if (!reducedMotion.matches) {
   const moveDurationMs = 620;
   const moveBoard = (): void => {
-    const moveRow = Math.random() < 0.5;
+    const axis = Math.random() < 0.5 ? 'row' : 'column';
     const line = Math.floor(Math.random() * boardSize);
     const direction = Math.random() < 0.5 ? -1 : 1;
-    const wrappingTiles: HTMLSpanElement[] = [];
-
-    for (const tile of tiles) {
-      if (moveRow && tile.row === line) {
-        const wraps =
-          direction === 1 ? tile.column === boardSize - 1 : tile.column === 0;
-        if (wraps) {
-          tile.element.classList.add('is-hidden');
-          wrappingTiles.push(tile.element);
-        }
-
-        tile.column = (tile.column + direction + boardSize) % boardSize;
-      } else if (!moveRow && tile.column === line) {
-        const wraps =
-          direction === 1 ? tile.row === boardSize - 1 : tile.row === 0;
-        if (wraps) {
-          tile.element.classList.add('is-hidden');
-          wrappingTiles.push(tile.element);
-        }
-
-        tile.row = (tile.row + direction + boardSize) % boardSize;
+    const lineTiles = tiles.filter((tile) =>
+      axis === 'row' ? tile.row === line : tile.column === line
+    );
+    const wrapTiles: SplashTile[] = [];
+    const period = boardSize * getStride();
+    const wrapOffset = direction > 0 ? -period : period;
+    const offsetLine = (offset: number): void => {
+      for (const tile of lineTiles) {
+        positionTile(tile, axis, offset);
       }
+      for (const tile of wrapTiles) {
+        positionTile(tile, axis, offset + wrapOffset);
+      }
+    };
+
+    for (const tile of lineTiles) {
+      const clone = document.createElement('span');
+      clone.className = 'background-board-tile';
+      clone.style.setProperty(
+        '--tile-color',
+        tile.element.style.getPropertyValue('--tile-color')
+      );
+      backgroundBoard.appendChild(clone);
+      wrapTiles.push({ element: clone, row: tile.row, column: tile.column });
     }
 
-    positionTiles();
-    window.setTimeout(() => {
-      for (const tile of wrappingTiles) {
-        tile.classList.remove('is-hidden');
+    offsetLine(0);
+    const stride = getStride();
+    const fromOffset = 0;
+    const toOffset = direction * stride;
+    const startTime = performance.now();
+    const finish = (): void => {
+      for (const tile of lineTiles) {
+        if (axis === 'row') {
+          tile.column = (tile.column + direction + boardSize) % boardSize;
+        } else {
+          tile.row = (tile.row + direction + boardSize) % boardSize;
+        }
       }
-    }, moveDurationMs);
+      for (const tile of wrapTiles) {
+        tile.element.remove();
+      }
+      positionTiles();
+    };
+    const step = (now: number): void => {
+      if (!backgroundBoard.isConnected) {
+        return;
+      }
+
+      const progress = Math.min(
+        1,
+        Math.max(0, now - startTime) / moveDurationMs
+      );
+      const easedProgress = 1 - (1 - progress) ** 3;
+      offsetLine(fromOffset + (toOffset - fromOffset) * easedProgress);
+
+      if (progress < 1) {
+        requestAnimationFrame(step);
+        return;
+      }
+
+      finish();
+    };
+
+    requestAnimationFrame(step);
     window.setTimeout(moveBoard, 650 + Math.random() * 650);
   };
 
