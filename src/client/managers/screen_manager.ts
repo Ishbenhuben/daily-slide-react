@@ -24,6 +24,13 @@ import {
   updateDailyPuzzlePar,
   updateStreakCard,
 } from '../screens/menu_screen';
+import {
+  animateMenuEntrance,
+  animateStreakCard,
+  renderCountdown,
+  setPlayNudge,
+  startMenuAmbience,
+} from '../screens/menu_motion';
 
 type ScreenTransition = 'none' | 'rise';
 
@@ -64,6 +71,8 @@ export class ScreenManager {
       this.challenge
     );
     this.showScreen(menu);
+    animateMenuEntrance(menu);
+    startMenuAmbience(menu);
 
     void this.parManager
       .getPar('standard')
@@ -106,14 +115,21 @@ export class ScreenManager {
         }
         if (streak) {
           updateStreakCard(streakCard, streak);
+          animateStreakCard(streakCard, streak);
         } else {
           setStreakCardMessage(streakCard, 'Sign in to track your streak');
         }
+        // Nudge Play until today's puzzle is done.
+        setPlayNudge(
+          menu,
+          !streak?.completedDaysThisWeek.includes(streak.today)
+        );
       })
       .catch((error: unknown) => {
         console.error('Failed to load streak:', error);
         if (streakCard.isConnected) {
           setStreakCardMessage(streakCard, 'Unable to load your streak');
+          setPlayNudge(menu, true);
         }
       });
   }
@@ -295,7 +311,10 @@ export class ScreenManager {
       const minutes = Math.floor((remainingSeconds % 3600) / 60);
       const seconds = remainingSeconds % 60;
 
-      label.textContent = `Next twistie in ${formatTimePart(hours)}:${formatTimePart(minutes)}:${formatTimePart(seconds)}`;
+      renderCountdown(
+        label,
+        `Next twistie in ${formatTimePart(hours)}:${formatTimePart(minutes)}:${formatTimePart(seconds)}`
+      );
     };
 
     updateCountdown();
