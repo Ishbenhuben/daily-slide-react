@@ -341,15 +341,20 @@ button {
 }
 
 .daily-puzzle-month {
-  margin-top: 8px;
   color: #e8364a;
   font-size: 9px;
   font-weight: 700;
 }
 
 .daily-puzzle-day {
-  font-size: 28px;
+  font-size: 25px;
   font-weight: 700;
+  line-height: 1;
+}
+
+.daily-puzzle-year {
+  font-size: 8px;
+  font-weight: 600;
   line-height: 1;
 }
 

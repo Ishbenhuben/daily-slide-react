@@ -47,7 +47,7 @@ body {
   border: 2px solid var(--tile-color);
   border-radius: 18%;
   background: var(--tile-color);
-  opacity: 0.35;
+  opacity: 0.2;
 }
 
 .background-board.is-ready .background-board-tile {
@@ -237,12 +237,22 @@ body {
 
 /* A shared score to beat, in place of the tagline. */
 .tagline.is-challenge {
-  width: min(280px, 80vw);
+  width: min(320px, 90vw);
   margin: 8px auto 0;
   white-space: normal;
   color: #1f2027;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 1.25;
   text-align: center;
+}
+
+.splash.is-challenge .brand {
+  top: 18%;
+}
+
+.splash.is-challenge .start-button-label {
+  top: 70%;
 }
 
 .daily-footer {
@@ -318,7 +328,6 @@ body {
   transform: translate(-50%, -50%);
   border-radius: 12px;
   background: #3c79ff;
-  box-shadow: 0 4px 0 rgb(28 69 158 / 25%);
   color: #fff;
   font-size: 15px;
   font-weight: 600;
@@ -331,7 +340,6 @@ body {
 
 .start-button:active .start-button-label {
   transform: translate(-50%, -46%);
-  box-shadow: 0 1px 0 rgb(28 69 158 / 25%);
 }
 
 .start-button:focus-visible {
@@ -341,6 +349,20 @@ body {
 .start-button:focus-visible .start-button-label {
   outline: 3px solid #20232d;
   outline-offset: 3px;
+}
+
+@media (max-height: 360px) {
+  .splash.is-challenge .brand {
+    top: 10%;
+  }
+
+  .splash.is-challenge .start-button-label {
+    top: 72%;
+  }
+
+  .splash.is-challenge .daily-footer {
+    bottom: 12px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

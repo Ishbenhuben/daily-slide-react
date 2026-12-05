@@ -155,6 +155,14 @@ function createDailyPuzzleCard(
     dateCard.append(
       createElement(
         'span',
+        'daily-puzzle-day',
+        new Intl.DateTimeFormat('en-US', {
+          day: 'numeric',
+          timeZone: 'UTC',
+        }).format(date)
+      ),
+      createElement(
+        'span',
         'daily-puzzle-month',
         new Intl.DateTimeFormat('en-US', {
           month: 'short',
@@ -165,9 +173,9 @@ function createDailyPuzzleCard(
       ),
       createElement(
         'span',
-        'daily-puzzle-day',
+        'daily-puzzle-year',
         new Intl.DateTimeFormat('en-US', {
-          day: 'numeric',
+          year: 'numeric',
           timeZone: 'UTC',
         }).format(date)
       )
@@ -317,6 +325,7 @@ function createChevronIcon(className: string): HTMLImageElement {
 
 function createMakeYourOwnCard(onCreate: () => void): HTMLElement {
   const card = createElement('div', 'make-your-own-card');
+  card.hidden = true;
   const copy = createElement('div', 'make-your-own-copy');
   copy.append(
     createElement('span', 'make-your-own-title', 'Make your own'),

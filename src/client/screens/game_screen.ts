@@ -1,6 +1,9 @@
 import type { BoardData } from '../models/board_data';
 import type { Level } from '../managers/game_manager';
-import { getPuzzleNumber } from '../../shared/post_puzzle_date';
+import {
+  formatPuzzleDate,
+  getPuzzleNumber,
+} from '../../shared/post_puzzle_date';
 import { createBackButton } from './back_button';
 import { createTextButton, setButtonDisabled } from './button';
 import { createElement, toCssColor } from './dom';
@@ -19,6 +22,7 @@ import {
 // Must match the `.board-grid` gap in game.css.
 const TILE_GAP = 4;
 const SLIDE_ANIMATION_MS = 180;
+let hasShownHowToPlayThisSession = false;
 const CHECK_ICON_SVG =
   '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">' +
   '<path d="M2.5 6.2L5 8.5L9.5 3.5" stroke="#ffffff" stroke-width="2" ' +
@@ -84,7 +88,7 @@ export function createGameScreen<Results>(
       // Days before puzzle #1 (e.g. local test dates) show no number.
       puzzleNumber >= 1 ? `Puzzle # ${puzzleNumber}` : 'Puzzle'
     ),
-    createElement('p', 'game-title-date', formatPuzzleDay(day))
+    createElement('p', 'game-title-date', formatPuzzleDate(day))
   );
   const helpButton = createElement('button', 'icon-button help-button');
   helpButton.type = 'button';
@@ -256,7 +260,10 @@ export function createGameScreen<Results>(
     stopWatchingOverlap = watchHelpOverlap(screen, helpModal);
   };
   helpButton.addEventListener('click', openHelp);
-  openHelp();
+  if (!hasShownHowToPlayThisSession) {
+    hasShownHowToPlayThisSession = true;
+    openHelp();
+  }
 
   return screen;
 }
@@ -308,16 +315,6 @@ function watchHelpOverlap(screen: HTMLElement, modal: HTMLElement): () => void {
     modal.removeEventListener('scroll', check);
     card.removeEventListener('animationend', check);
   };
-}
-
-/** A YYYY-MM-DD day as e.g. "Dec 2, 2026". */
-function formatPuzzleDay(day: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
 }
 
 // QA/debug keys, only in dev builds or with VITE_DEBUG_KEYS=true:

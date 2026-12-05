@@ -1,13 +1,17 @@
 import { context, requestExpandedMode } from '@devvit/web/client';
-import { getPostPuzzleDate } from '../shared/post_puzzle_date';
+import {
+  formatPuzzleDate,
+  getPostPuzzleDate,
+} from '../shared/post_puzzle_date';
 import { describeChallenge, getChallenge } from './challenge';
 
 const startButton = document.querySelector<HTMLButtonElement>('#start-button');
 const puzzleDate = document.querySelector<HTMLElement>('#puzzle-date');
+const splash = document.querySelector<HTMLElement>('.splash');
 const backgroundBoard =
   document.querySelector<HTMLDivElement>('#background-board');
 
-if (!startButton || !puzzleDate || !backgroundBoard) {
+if (!startButton || !puzzleDate || !splash || !backgroundBoard) {
   throw new Error('Splash screen elements are missing');
 }
 
@@ -18,18 +22,13 @@ startButton.addEventListener('click', (event) => {
 const postDate =
   getPostPuzzleDate(context.postData?.puzzleDate) ??
   new Date().toISOString().slice(0, 10);
-const displayDate = new Intl.DateTimeFormat('en-US', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-}).format(new Date(`${postDate}T00:00:00.000Z`));
-puzzleDate.textContent = `DAILY PUZZLE - ${displayDate}`;
+puzzleDate.textContent = formatPuzzleDate(postDate);
 
 // Opened from someone's shared result: show their score to beat.
 const challenge = getChallenge(postDate);
 const tagline = document.querySelector<HTMLElement>('.tagline');
 if (challenge && tagline) {
+  splash.classList.add('is-challenge');
   tagline.textContent = describeChallenge(challenge);
   tagline.classList.add('is-challenge');
 }
