@@ -354,6 +354,13 @@ button {
   text-align: center;
 }
 
+.leaderboard-error-detail {
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
 .leaderboard-retry {
   display: block;
   margin: 12px auto 0;

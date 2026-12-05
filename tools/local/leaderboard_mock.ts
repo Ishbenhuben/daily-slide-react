@@ -5,6 +5,7 @@ import type {
   SubmitLeaderboardScoreResponse,
 } from '../../src/shared/api.ts';
 import {
+  createChallengeLink,
   getLeaderboardKey,
   getUsernamesKey,
   readLeaderboard,
@@ -17,7 +18,8 @@ import {
 // same readLeaderboard as the server, against a tiny in-memory "Redis".
 
 const LOCAL_USER_ID = 't2_local';
-const LOCAL_USERNAME = 'you (local)';
+// A valid Reddit-style name, so shared challenges round-trip locally.
+const LOCAL_USERNAME = 'you_local';
 const SEED_NAMES = [
   'snoo',
   'twistfan',
@@ -141,6 +143,12 @@ export function localLeaderboardApi(): Plugin {
   return {
     name: 'local-leaderboard-api',
     configureServer(server) {
+      server.middlewares.use('/api/share-link', (req, res) => {
+        void handleShareLink(req, res).catch((error: unknown) => {
+          console.error('Local share link mock failed:', error);
+          sendJson(res, 500, { status: 'error', message: 'Mock failure' });
+        });
+      });
       server.middlewares.use('/api/leaderboard', (req, res) => {
         void handle(req, res).catch((error: unknown) => {
           console.error('Local leaderboard mock failed:', error);
@@ -202,6 +210,37 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
 
   sendJson(res, 405, { status: 'error', message: 'Method not allowed' });
+}
+
+// Like the server, but links back to the local game (no Reddit post, no
+// shortening), so opening the link exercises the challenge locally.
+async function handleShareLink(req: IncomingMessage, res: ServerResponse) {
+  if (isSignedOut(req)) {
+    return sendJson(res, 401, { status: 'error', message: 'Sign in to share' });
+  }
+  const body: unknown = JSON.parse(await readBody(req));
+  const mode =
+    typeof body === 'object' && body !== null && 'mode' in body
+      ? body.mode
+      : undefined;
+  if (!isMode(mode)) {
+    return sendJson(res, 400, { status: 'error', message: 'Invalid mode' });
+  }
+  const day = getDay(req);
+  const origin = req.headers.referer
+    ? new URL(req.headers.referer).origin
+    : 'http://localhost:5173';
+  const url = await createChallengeLink(
+    store,
+    day,
+    mode,
+    LOCAL_USER_ID,
+    `${origin}/game.html?date=${day}`
+  );
+  if (!url) {
+    return sendJson(res, 404, { status: 'error', message: 'No score yet' });
+  }
+  sendJson(res, 200, { url });
 }
 
 function getScores(day: string, mode: LeaderboardMode): Map<string, number> {

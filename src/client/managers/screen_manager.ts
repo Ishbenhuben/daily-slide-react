@@ -6,7 +6,7 @@ import {
 } from './leaderboard_manager';
 import type { LeaderboardMode, LeaderboardResponse } from '../../shared/api';
 import { getChallenge, type Challenge } from '../challenge';
-import { shareResult } from '../share';
+import { isNativeApp, shareResult } from '../share';
 import { getPuzzleNumber } from '../../shared/post_puzzle_date';
 import type { Level } from './game_manager';
 import { createGameScreen } from '../screens/game_screen';
@@ -22,6 +22,11 @@ type ScreenTransition = 'none' | 'rise';
 export class ScreenManager {
   private readonly dailyLevelManager: DailyLevelManager;
   private readonly leaderboardManager = new LeaderboardManager();
+  /** Challenge links by mode and score, fetched ahead of a Share click. */
+  private readonly challengeLinks = new Map<
+    string,
+    Promise<string | undefined>
+  >();
   /** A score to beat, when the post was opened from someone's share. */
   private readonly challenge: Challenge | undefined;
 
@@ -72,6 +77,13 @@ export class ScreenManager {
         getLeaderboard: (selectedMode) =>
           this.leaderboardManager.getLeaderboard(selectedMode),
         ...(this.challenge ? { challenge: this.challenge } : {}),
+        // Fetch the challenge link early: Safari only lets a click copy if
+        // it doesn't wait on the network first.
+        onLoaded: (response) => {
+          if (response.player) {
+            void this.getChallengeLink(response.mode, response.player.moves);
+          }
+        },
         onBack: () => this.showMenu(),
         onShare: (shown) => void this.shareResult(puzzleNumber, shown),
       }),
@@ -106,6 +118,10 @@ export class ScreenManager {
       return;
     }
     const outcome = await shareResult({
+      challengeLink: await this.getChallengeLink(
+        shown.mode,
+        shown.player.moves
+      ),
       puzzleNumber,
       day: shown.day,
       mode: shown.mode,
@@ -118,6 +134,26 @@ export class ScreenManager {
     } else if (outcome === 'failed') {
       showToast("Couldn't copy your result");
     }
+  }
+
+  /**
+   * A web link carrying the player's score as a challenge. The app's share
+   * sheet attaches the challenge itself, so it isn't needed there.
+   */
+  private getChallengeLink(
+    mode: LeaderboardMode,
+    moves: number
+  ): Promise<string | undefined> {
+    if (isNativeApp()) {
+      return Promise.resolve(undefined);
+    }
+    const key = `${mode}:${moves}`;
+    let link = this.challengeLinks.get(key);
+    if (!link) {
+      link = this.leaderboardManager.getShareLink(mode);
+      this.challengeLinks.set(key, link);
+    }
+    return link;
   }
 
   /**

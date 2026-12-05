@@ -4,6 +4,7 @@ import type {
   LeaderboardScoreGroup,
   LeaderboardStanding,
 } from './api';
+import { getChallengeUrl } from './challenge';
 
 // A daily leaderboard lives in three Redis keys:
 // - a sorted set of user id -> best moves (lower is better),
@@ -210,4 +211,27 @@ function toDistribution(counts: Record<string, string>): ScoreCount[] {
         players > 0
     )
     .sort((a, b) => a.moves - b.moves);
+}
+
+/**
+ * A link to the post carrying the player's saved best score as a challenge,
+ * or undefined if they haven't finished this mode today. The score comes
+ * from the board, not the client, so shared challenges are real results.
+ */
+export async function createChallengeLink(
+  store: LeaderboardStore,
+  day: string,
+  mode: LeaderboardMode,
+  playerId: string,
+  postUrl: string
+): Promise<string | undefined> {
+  const key = getLeaderboardKey(day, mode);
+  const [moves, [username]] = await Promise.all([
+    store.zScore(key, playerId),
+    store.hMGet(getUsernamesKey(key), [playerId]),
+  ]);
+  if (moves === undefined || !username) {
+    return undefined;
+  }
+  return getChallengeUrl(postUrl, { username, mode, moves, day });
 }

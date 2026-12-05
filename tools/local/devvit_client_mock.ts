@@ -2,8 +2,10 @@
 // `npm run dev:local`. Only the exports the client uses are mocked.
 // URL params:
 // - `?date=YYYY-MM-DD` plays a specific day's puzzle.
-// - `?challenge=<json>` opens the post as if from someone's shared result,
-//   e.g. {"v":1,"u":"speedy_snoo","m":"standard","s":5,"d":"2026-12-06"}.
+// - `?devvitshare={"userData":"..."}` is what shared links carry (copied
+//   links from the local Share button use it), read back by getShareData.
+// - `?challenge=<json>` is a shorthand for the same userData, e.g.
+//   {"v":1,"u":"speedy_snoo","m":"standard","s":5,"d":"2026-12-06"}.
 // - `?app=ios` (or `android`) acts like the Reddit app, so Share opens the
 //   (mock) share sheet instead of copying.
 
@@ -23,6 +25,22 @@ export const context = {
 };
 
 export function getShareData(): string | undefined {
+  const share = params.get('devvitshare');
+  if (share) {
+    try {
+      const parsed: unknown = JSON.parse(share);
+      if (
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        'userData' in parsed &&
+        typeof parsed.userData === 'string'
+      ) {
+        return parsed.userData;
+      }
+    } catch {
+      // Ignore a malformed param, like Reddit would.
+    }
+  }
   return params.get('challenge') ?? undefined;
 }
 

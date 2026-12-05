@@ -1,6 +1,6 @@
 import { context, showShareSheet } from '@devvit/web/client';
 import type { LeaderboardMode, LeaderboardStanding } from '../shared/api';
-import { encodeChallenge } from './challenge';
+import { encodeChallenge } from '../shared/challenge';
 
 const MODE_LABELS: Record<LeaderboardMode, string> = {
   standard: 'Standard',
@@ -15,6 +15,11 @@ export type ShareDetails = {
   mode: LeaderboardMode;
   player: LeaderboardStanding;
   totalPlayers: number;
+  /**
+   * A link that opens the post with the score as a challenge (from the
+   * server). Without one, the copied text links to the plain post.
+   */
+  challengeLink?: string | undefined;
 };
 
 /**
@@ -26,7 +31,7 @@ export type ShareDetails = {
  *   https://www.reddit.com/r/twistie/comments/abc123
  */
 export function buildShareText(
-  { puzzleNumber, mode, player, totalPlayers }: ShareDetails,
+  { puzzleNumber, mode, player, totalPlayers, challengeLink }: ShareDetails,
   withLink = true
 ): string {
   const title = puzzleNumber >= 1 ? `Twistie #${puzzleNumber}` : 'Twistie';
@@ -35,7 +40,7 @@ export function buildShareText(
     `${title} · ${MODE_LABELS[mode]}`,
     `🔀 ${swipes}`,
     describeStanding(player, totalPlayers),
-    withLink ? getPostUrl() : undefined,
+    withLink ? (challengeLink ?? getPostUrl()) : undefined,
   ]
     .filter((line) => line !== undefined)
     .join('\n');
@@ -46,8 +51,9 @@ export type ShareOutcome = 'shared' | 'copied' | 'failed';
 /**
  * Shares the player's result. In the Reddit apps that's the phone's share
  * sheet, with a link to this post carrying the score as a challenge. On the
- * web it copies the text (link included), which pastes cleanly into a
- * comment; Devvit's sheet may only copy the bare link there.
+ * web it copies the text with the challenge link (made by the server), which
+ * pastes cleanly into a comment; Devvit's sheet may only copy the bare link
+ * there.
  */
 export async function shareResult(
   details: ShareDetails
@@ -74,7 +80,7 @@ export async function shareResult(
 }
 
 /** Running inside the Reddit Android or iOS app (not a browser). */
-function isNativeApp(): boolean {
+export function isNativeApp(): boolean {
   try {
     return context.client !== undefined;
   } catch {

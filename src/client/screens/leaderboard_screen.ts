@@ -45,6 +45,8 @@ export type LeaderboardScreenOptions = {
   /** Someone's shared score to beat, from the link the post was opened with. */
   challenge?: Challenge;
   onBack: () => void;
+  /** Called whenever a board finishes loading. */
+  onLoaded?: (response: LeaderboardResponse) => void;
   /** Gets the board on screen, if one has loaded. */
   onShare: (shown: LeaderboardResponse | undefined) => void;
 };
@@ -134,6 +136,12 @@ export function createLeaderboardScreen(
           'leaderboard-message',
           'Unable to load the leaderboard.'
         ),
+        // A short reason (e.g. "error 500") helps when testers report it.
+        createElement(
+          'p',
+          'leaderboard-error-detail',
+          error instanceof Error ? error.message : 'unknown error'
+        ),
         retry
       );
       renderFooter(footer, undefined, 0, 'Unavailable right now');
@@ -146,6 +154,7 @@ export function createLeaderboardScreen(
     notice?: string
   ): void {
     shown = response;
+    options.onLoaded?.(response);
     const { scoreGroups, player, totalPlayers } = response;
     if (scoreGroups.length === 0) {
       body.replaceChildren(

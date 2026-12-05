@@ -6,9 +6,15 @@ import type {
   InitResponse,
   LeaderboardMode,
   LeaderboardResponse,
+  ShareLinkResponse,
   SubmitLeaderboardScoreResponse,
 } from '../../shared/api';
-import { readLeaderboard, saveScore } from '../../shared/leaderboard';
+import { getPostUrl } from '../../shared/challenge';
+import {
+  createChallengeLink,
+  readLeaderboard,
+  saveScore,
+} from '../../shared/leaderboard';
 import { getPostPuzzleDate } from '../../shared/post_puzzle_date';
 
 type ErrorResponse = {
@@ -193,6 +199,74 @@ api.post('/leaderboard', async (c) => {
     console.error(`Leaderboard submission failed for ${day}/${mode}:`, error);
     return c.json<ErrorResponse>(
       { status: 'error', message: 'Unable to save the leaderboard score' },
+      500
+    );
+  }
+});
+
+// A shareable link to this post that opens with the player's score as a
+// challenge. Shortened with Reddit's share links where possible.
+api.post('/share-link', async (c) => {
+  const { userId, postId, subredditName } = context;
+  if (!userId) {
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Sign in to share your score' },
+      401
+    );
+  }
+  if (!postId || !subredditName) {
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Sharing needs a post' },
+      400
+    );
+  }
+
+  let request: unknown;
+  try {
+    request = await c.req.json<unknown>();
+  } catch {
+    request = undefined;
+  }
+  const mode =
+    typeof request === 'object' && request !== null && 'mode' in request
+      ? request.mode
+      : undefined;
+  if (!isLeaderboardMode(mode)) {
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'A valid leaderboard mode is required' },
+      400
+    );
+  }
+
+  const day =
+    getPostPuzzleDate(context.postData?.puzzleDate) ?? getCurrentUtcDay();
+  try {
+    const url = await createChallengeLink(
+      redis,
+      day,
+      mode,
+      userId,
+      getPostUrl(subredditName, postId)
+    );
+    if (!url) {
+      return c.json<ErrorResponse>(
+        { status: 'error', message: 'Finish the puzzle to share your score' },
+        404
+      );
+    }
+    try {
+      return c.json<ShareLinkResponse>({
+        url: await reddit.createShareUrl(url),
+      });
+    } catch (error) {
+      // The long link works too, it's just less tidy.
+      console.error('Share URL shortening failed:', error);
+      return c.json<ShareLinkResponse>({ url });
+    }
+  } catch (error) {
+    console.error(`Share link failed for ${day}/${mode}:`, error);
+    return c.json<ErrorResponse>(
+      { status: 'error', message: 'Unable to create a share link' },
       500
     );
   }

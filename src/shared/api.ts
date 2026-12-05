@@ -48,6 +48,15 @@ export type LeaderboardResponse = {
   player: LeaderboardStanding | null;
 };
 
+export type ShareLinkRequest = {
+  mode: LeaderboardMode;
+};
+
+/** A link to today's post that carries the player's score as a challenge. */
+export type ShareLinkResponse = {
+  url: string;
+};
+
 export type SubmitLeaderboardScoreRequest = {
   mode: LeaderboardMode;
   moves: number;
