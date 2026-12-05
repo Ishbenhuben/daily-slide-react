@@ -481,6 +481,7 @@ button {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.02em;
+  text-align: center;
   text-transform: uppercase;
 }
 
@@ -552,7 +553,7 @@ button {
 
 .target-label {
   color: #4b5563;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
   transition: color 250ms ease-out;
 }
