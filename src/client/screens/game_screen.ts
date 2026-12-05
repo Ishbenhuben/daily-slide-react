@@ -1044,8 +1044,7 @@ function createTargetBoardsRow(
     card.append(
       check,
       grid,
-      createElement('p', 'target-label', `Target ${index + 1}`),
-      createElement('p', 'target-par', `Par ${PAR_PLACEHOLDER}`)
+      createElement('p', 'target-label', `Target ${index + 1}`)
     );
     cards.push({ card, check, miniTiles });
     slots.append(card);

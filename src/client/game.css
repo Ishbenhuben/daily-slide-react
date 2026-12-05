@@ -561,11 +561,6 @@ button {
   color: #1c1c1c;
 }
 
-.target-par {
-  color: #6b7280;
-  font-size: 12px;
-}
-
 .game-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
