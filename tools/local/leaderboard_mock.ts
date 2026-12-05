@@ -9,17 +9,140 @@ import type {
 } from '../../src/shared/api.ts';
 import { DEFAULT_LEVEL_PARS } from '../../src/shared/api.ts';
 import { calculateStreak, getUtcDayNumber } from '../../src/shared/streak.ts';
+import {
+  getLeaderboardKey,
+  getUsernamesKey,
+  readLeaderboard,
+  saveScore,
+  type LeaderboardStore,
+} from '../../src/shared/leaderboard.ts';
 
 // In-memory leaderboard and streak APIs for local runs. Data resets when the
 // dev server restarts and never touches Reddit or Redis.
 
-const LOCAL_USER = 'you (local)';
-const LEADERBOARD_SIZE = 10;
-const SEED_PLAYERS = ['snoo', 'twistfan', 'rowslider', 'colmaster', 'tilewiz'];
+const LOCAL_USER_ID = 't2_local';
+const LOCAL_USERNAME = 'you (local)';
+const SEED_NAMES = [
+  'snoo',
+  'twistfan',
+  'rowslider',
+  'colmaster',
+  'tilewiz',
+  'gridlock',
+  'swipequeen',
+  'cubeling',
+  'shiftkey',
+  'wraparound',
+  'hueshifter',
+  'a_really_long_reddit_username',
+  'tilt',
+  'pixelpush',
+  'slidewell',
+  'loopdeloop',
+  'colorblock',
+  'rubikish',
+  'dailygrinder',
+  'moveminder',
+  'edgewrap',
+  'quadrant',
+  'patternpal',
+  'boardgamer',
+  'zenslider',
+  'quickfingers',
+  'tidytiles',
+  'snapback',
+  'midnightmover',
+  'earlybird',
+  'latecomer',
+  'lucky7',
+  'tryhard',
+  'casualcarl',
+  'puzzlepanda',
+  'gridiron',
+  'swirly',
+  'hexless',
+  'flipflop',
+  'onemore',
+];
 
-const boards = new Map<string, Map<string, number>>();
 const completedPuzzleDays = new Set<string>();
 const parRuns = new Map<string, Map<string, number>>();
+
+// Players per score, from the seeded best score down.
+const SEED_DISTRIBUTION = [1, 2, 4, 7, 11, 14, 12, 9, 6, 4, 2, 1, 0, 1];
+
+// Names repeat with a number once the list runs out (snoo, snoo2, ...).
+function seedName(index: number): string {
+  const name = SEED_NAMES[index % SEED_NAMES.length] ?? 'redditor';
+  const round = Math.floor(index / SEED_NAMES.length);
+  return round === 0 ? name : `${name}${round + 1}`;
+}
+
+const sortedSets = new Map<string, Map<string, number>>();
+const hashes = new Map<string, Map<string, string>>();
+
+const sortedMembers = (key: string): { member: string; score: number }[] =>
+  [...(sortedSets.get(key) ?? new Map<string, number>())]
+    .map(([member, score]) => ({ member, score }))
+    .sort((a, b) => a.score - b.score || (a.member < b.member ? -1 : 1));
+
+const store: LeaderboardStore = {
+  async zRange(key, start, stop, { by, limit }) {
+    const members = sortedMembers(key);
+    const inRange =
+      by === 'rank'
+        ? // Like Redis, a negative stop counts from the end (-1 = last).
+          members.slice(start, stop < 0 ? members.length + stop + 1 : stop + 1)
+        : members.filter(({ score }) => score >= start && score <= stop);
+    return limit
+      ? inRange.slice(limit.offset, limit.offset + limit.count)
+      : inRange;
+  },
+  async zCard(key) {
+    return sortedSets.get(key)?.size ?? 0;
+  },
+  async zScore(key, member) {
+    return sortedSets.get(key)?.get(member);
+  },
+  async zAdd(key, ...members) {
+    const set = sortedSets.get(key) ?? new Map<string, number>();
+    sortedSets.set(key, set);
+    let added = 0;
+    for (const { member, score } of members) {
+      added += set.has(member) ? 0 : 1;
+      set.set(member, score);
+    }
+    return added;
+  },
+  async hMGet(key, fields) {
+    const hash = hashes.get(key);
+    return fields.map((field) => hash?.get(field) ?? null);
+  },
+  async hGetAll(key) {
+    return Object.fromEntries(hashes.get(key) ?? []);
+  },
+  async hSet(key, fieldValues) {
+    const hash = getHash(key);
+    const entries = Object.entries(fieldValues);
+    for (const [field, value] of entries) {
+      hash.set(field, value);
+    }
+    return entries.length;
+  },
+  async hIncrBy(key, field, value) {
+    const hash = getHash(key);
+    const next = Number(hash.get(field) ?? 0) + value;
+    hash.set(field, String(next));
+    return next;
+  },
+  async expire() {},
+};
+
+function getHash(key: string): Map<string, string> {
+  const hash = hashes.get(key) ?? new Map<string, string>();
+  hashes.set(key, hash);
+  return hash;
+}
 
 export function localLeaderboardApi(): Plugin {
   return {
@@ -74,15 +197,24 @@ export function localLeaderboardApi(): Plugin {
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
   const day = getDay(req);
+  const playerId = isSignedOut(req) ? undefined : LOCAL_USER_ID;
   if (req.method === 'GET') {
-    const mode = new URL(req.url ?? '', 'http://local').searchParams.get('mode');
+    const mode = new URL(req.url ?? '', 'http://local').searchParams.get(
+      'mode'
+    );
     if (!isMode(mode)) {
       return sendJson(res, 400, { status: 'error', message: 'Invalid mode' });
     }
-    return sendJson(res, 200, read(day, mode));
+    return sendJson(res, 200, await read(day, mode, playerId));
   }
 
   if (req.method === 'POST') {
+    if (!playerId) {
+      return sendJson(res, 401, {
+        status: 'error',
+        message: 'Sign in to submit a leaderboard score',
+      });
+    }
     const body: unknown = JSON.parse(await readBody(req));
     if (
       typeof body !== 'object' ||
@@ -97,19 +229,22 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       return sendJson(res, 400, { status: 'error', message: 'Invalid score' });
     }
 
-    const scores = getScores(day, body.mode);
-    recordParRun(day, body.mode, body.moves);
-    completedPuzzleDays.add(getCurrentUtcDay());
-    const previousBest = scores.get(LOCAL_USER);
-    const isPersonalBest =
-      previousBest === undefined || body.moves < previousBest;
-    if (isPersonalBest) {
-      scores.set(LOCAL_USER, body.moves);
+    getScores(day, body.mode);
+    const saved = await saveScore(
+      store,
+      day,
+      body.mode,
+      playerId,
+      LOCAL_USERNAME,
+      body.moves
+    );
+    recordParRun(day, body.mode, playerId, body.moves);
+    if (getPageParam(req, 'date') === getCurrentUtcDay()) {
+      completedPuzzleDays.add(day);
     }
     const response: SubmitLeaderboardScoreResponse = {
-      ...read(day, body.mode),
-      bestScore: isPersonalBest ? body.moves : (previousBest ?? body.moves),
-      isPersonalBest,
+      ...(await read(day, body.mode, playerId)),
+      ...saved,
       par: readPar(day, body.mode),
     };
     return sendJson(res, 200, response);
@@ -119,23 +254,40 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 }
 
 function getScores(day: string, mode: LeaderboardMode): Map<string, number> {
-  const key = `${day}:${mode}`;
-  let scores = boards.get(key);
+  const key = getLeaderboardKey(day, mode);
+  let scores = sortedSets.get(key);
   if (!scores) {
-    // A few fake players so the leaderboard screens have something to show.
-    const base = mode === 'standard' ? 12 : 20;
-    scores = new Map(SEED_PLAYERS.map((name, index) => [name, base + index * 3]));
-    boards.set(key, scores);
+    // Fake players spread like a real day: a bell of tied scores, a gap
+    // and a straggler. Only the scores are seeded; the per-score counts get
+    // rebuilt from them on the first read, as they would for older data.
+    const base = mode === 'standard' ? 6 : 12;
+    const seeds = SEED_DISTRIBUTION.flatMap((players, offset) =>
+      Array.from({ length: players }, () => base + offset)
+    ).map((moves, index) => ({
+      id: `t2_seed_${index}`,
+      name: seedName(index),
+      moves,
+    }));
+    scores = new Map(seeds.map(({ id, moves }) => [id, moves]));
+    sortedSets.set(key, scores);
+    hashes.set(
+      getUsernamesKey(key),
+      new Map([
+        [LOCAL_USER_ID, LOCAL_USERNAME],
+        ...seeds.map(({ id, name }): [string, string] => [id, name]),
+      ])
+    );
   }
   return scores;
 }
 
-function read(day: string, mode: LeaderboardMode): LeaderboardResponse {
-  const entries = [...getScores(day, mode)]
-    .sort(([, a], [, b]) => a - b)
-    .slice(0, LEADERBOARD_SIZE)
-    .map(([username, moves], index) => ({ rank: index + 1, username, moves }));
-  return { day, mode, entries };
+function read(
+  day: string,
+  mode: LeaderboardMode,
+  playerId: string | undefined
+): Promise<LeaderboardResponse> {
+  getScores(day, mode);
+  return readLeaderboard(store, day, mode, playerId);
 }
 
 function getParRunsKey(day: string, mode: LeaderboardMode): string {
@@ -145,6 +297,7 @@ function getParRunsKey(day: string, mode: LeaderboardMode): string {
 function recordParRun(
   day: string,
   mode: LeaderboardMode,
+  playerId: string,
   moves: number
 ): void {
   const key = getParRunsKey(day, mode);
@@ -153,8 +306,8 @@ function recordParRun(
     runs = new Map();
     parRuns.set(key, runs);
   }
-  if (!runs.has(LOCAL_USER)) {
-    runs.set(LOCAL_USER, moves);
+  if (!runs.has(playerId)) {
+    runs.set(playerId, moves);
   }
 }
 
@@ -188,10 +341,20 @@ function readStreak(): StreakResponse {
   };
 }
 
-// The client doesn't send the puzzle date, so read `?date=` from the page URL.
-function getDay(req: IncomingMessage): string {
+// The client doesn't send these, so they're read from the page URL.
+function getPageParam(req: IncomingMessage, name: string): string | null {
   const referer = req.headers.referer;
-  const date = referer ? new URL(referer).searchParams.get('date') : null;
+  return referer ? new URL(referer).searchParams.get(name) : null;
+}
+
+/** `?signedOut=1` plays as a logged-out visitor: submits get a 401. */
+function isSignedOut(req: IncomingMessage): boolean {
+  return getPageParam(req, 'signedOut') === '1';
+}
+
+// `?date=YYYY-MM-DD` picks the puzzle day.
+function getDay(req: IncomingMessage): string {
+  const date = getPageParam(req, 'date');
   return date && /^\d{4}-\d{2}-\d{2}$/.test(date)
     ? date
     : new Date().toISOString().slice(0, 10);

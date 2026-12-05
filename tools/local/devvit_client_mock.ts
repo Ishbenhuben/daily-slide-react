@@ -1,13 +1,40 @@
 // Stand-in for `@devvit/web/client` when running the client locally with
 // `npm run dev:local`. Only the exports the client uses are mocked.
-// Add `?date=YYYY-MM-DD` to the URL to play a specific day's puzzle.
+// URL params:
+// - `?date=YYYY-MM-DD` plays a specific day's puzzle.
+// - `?challenge=<json>` opens the post as if from someone's shared result,
+//   e.g. {"v":1,"u":"speedy_snoo","m":"standard","s":5,"d":"2026-12-06"}.
+// - `?app=ios` (or `android`) acts like the Reddit app, so Share opens the
+//   (mock) share sheet instead of copying.
 
-const puzzleDate =
-  new URLSearchParams(window.location.search).get('date') ?? undefined;
+const params = new URLSearchParams(window.location.search);
+const puzzleDate = params.get('date') ?? undefined;
+const app = params.get('app')?.toUpperCase();
 
 export const context = {
   postData: puzzleDate === undefined ? undefined : { puzzleDate },
+  // A stand-in post, so shared links have something to point at.
+  postId: 't3_localpost',
+  subredditName: 'twistie_local',
+  client:
+    app === 'IOS' || app === 'ANDROID'
+      ? { name: app, version: { yyyy: 2026, release: 12 } }
+      : undefined,
 };
+
+export function getShareData(): string | undefined {
+  return params.get('challenge') ?? undefined;
+}
+
+// Reddit opens the phone's share sheet; locally, log what it would share.
+export async function showShareSheet(options: {
+  title?: string;
+  text?: string;
+  data?: string;
+}): Promise<void> {
+  console.info('[mock share sheet]', JSON.stringify(options));
+  showToast('Share sheet opened (mock)');
+}
 
 // Reddit shows toasts in its own UI; locally, show a simple DOM toast.
 export function showToast(text: string | { text: string }): void {

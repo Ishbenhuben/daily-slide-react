@@ -1,9 +1,21 @@
 import type {
-  LeaderboardEntry,
   LeaderboardMode,
   LeaderboardResponse,
+  LeaderboardScoreGroup,
+  LeaderboardStanding,
   SubmitLeaderboardScoreResponse,
 } from '../../shared/api';
+
+/** The server refused a score (e.g. 401 when the player isn't signed in). */
+export class ScoreSubmissionError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`Score submission failed (${status})`);
+    this.name = 'ScoreSubmissionError';
+    this.status = status;
+  }
+}
 
 export class LeaderboardManager {
   async submitScore(
@@ -17,7 +29,7 @@ export class LeaderboardManager {
     });
 
     if (!response.ok) {
-      throw new Error(`Score submission failed (${response.status})`);
+      throw new ScoreSubmissionError(response.status);
     }
 
     const result: unknown = await response.json();
@@ -43,13 +55,26 @@ export class LeaderboardManager {
   }
 }
 
-function isLeaderboardEntry(value: unknown): value is LeaderboardEntry {
+function isLeaderboardScoreGroup(
+  value: unknown
+): value is LeaderboardScoreGroup {
   return (
     isRecord(value) &&
+    Number.isSafeInteger(value.moves) &&
     Number.isSafeInteger(value.rank) &&
+    Number.isSafeInteger(value.players) &&
+    Array.isArray(value.usernames) &&
+    value.usernames.every((name) => typeof name === 'string')
+  );
+}
+
+function isLeaderboardStanding(value: unknown): value is LeaderboardStanding {
+  return (
+    isRecord(value) &&
     typeof value.username === 'string' &&
-    typeof value.moves === 'number' &&
-    Number.isSafeInteger(value.moves)
+    Number.isSafeInteger(value.moves) &&
+    Number.isSafeInteger(value.rank) &&
+    Number.isSafeInteger(value.playersBehind)
   );
 }
 
@@ -58,8 +83,10 @@ function isLeaderboardResponse(value: unknown): value is LeaderboardResponse {
     isRecord(value) &&
     typeof value.day === 'string' &&
     isLeaderboardMode(value.mode) &&
-    Array.isArray(value.entries) &&
-    value.entries.every(isLeaderboardEntry)
+    Array.isArray(value.scoreGroups) &&
+    value.scoreGroups.every(isLeaderboardScoreGroup) &&
+    Number.isSafeInteger(value.totalPlayers) &&
+    (value.player === null || isLeaderboardStanding(value.player))
   );
 }
 
@@ -68,16 +95,13 @@ function isSubmitLeaderboardScoreResponse(
 ): value is SubmitLeaderboardScoreResponse {
   return (
     isRecord(value) &&
-    typeof value.day === 'string' &&
-    isLeaderboardMode(value.mode) &&
-    Array.isArray(value.entries) &&
-    value.entries.every(isLeaderboardEntry) &&
     typeof value.bestScore === 'number' &&
     Number.isSafeInteger(value.bestScore) &&
     typeof value.isPersonalBest === 'boolean' &&
     typeof value.par === 'number' &&
     Number.isSafeInteger(value.par) &&
-    value.par > 0
+    value.par > 0 &&
+    isLeaderboardResponse(value)
   );
 }
 

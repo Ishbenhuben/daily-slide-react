@@ -1,12 +1,22 @@
 import { showToast } from '@devvit/web/client';
 import { DailyLevelManager } from './daily_level_manager';
-import { LeaderboardManager } from './leaderboard_manager';
+import {
+  LeaderboardManager,
+  ScoreSubmissionError,
+} from './leaderboard_manager';
 import { ParManager } from './par_manager';
 import { StreakManager } from './streak_manager';
-import type { LeaderboardMode } from '../../shared/api';
+import type { LeaderboardMode, LeaderboardResponse } from '../../shared/api';
+import { getChallenge, type Challenge } from '../challenge';
+import { shareResult } from '../share';
+import { getPuzzleNumber } from '../../shared/post_puzzle_date';
 import type { Level } from './game_manager';
 import { createGameScreen } from '../screens/game_screen';
-import { createLeaderboardScreen } from '../screens/leaderboard_screen';
+import {
+  createLeaderboardScreen,
+  type LeaderboardResults,
+} from '../screens/leaderboard_screen';
+import { riseOver } from '../screens/juice';
 import {
   createMenuScreen,
   setStreakCardMessage,
@@ -15,18 +25,23 @@ import {
   updateStreakCard,
 } from '../screens/menu_screen';
 
+type ScreenTransition = 'none' | 'rise';
+
 export class ScreenManager {
   private readonly dailyLevelManager: DailyLevelManager;
   private readonly leaderboardManager = new LeaderboardManager();
   private readonly parManager = new ParManager();
   private readonly streakManager = new StreakManager();
   private countdownInterval: number | undefined;
+  /** A score to beat, when the post was opened from someone's share. */
+  private readonly challenge: Challenge | undefined;
 
   constructor(
     private readonly host: HTMLElement,
     postPuzzleDate?: string
   ) {
     this.dailyLevelManager = new DailyLevelManager(postPuzzleDate);
+    this.challenge = getChallenge(this.dailyLevelManager.getPuzzleDate());
   }
 
   start(): void {
@@ -40,7 +55,8 @@ export class ScreenManager {
       () => this.showLeaderboard(),
       this.dailyLevelManager.getPuzzleDate(),
       () => showToast('Community challenges are coming soon'),
-      () => showToast('Board creation is coming soon')
+      () => showToast('Board creation is coming soon'),
+      this.challenge
     );
     this.showScreen(menu);
 
@@ -97,12 +113,26 @@ export class ScreenManager {
       });
   }
 
-  private showLeaderboard(): void {
+  private showLeaderboard(
+    mode: LeaderboardMode = 'standard',
+    initialResults?: Promise<LeaderboardResults>,
+    transition: ScreenTransition = 'none'
+  ): void {
+    const puzzleNumber = getPuzzleNumber(
+      this.dailyLevelManager.getPuzzleDate()
+    );
     this.showScreen(
-      createLeaderboardScreen(
-        () => this.showMenu(),
-        (mode) => this.leaderboardManager.getLeaderboard(mode)
-      )
+      createLeaderboardScreen({
+        subtitle: puzzleNumber >= 1 ? `Puzzle #${puzzleNumber}` : 'Today',
+        initialMode: mode,
+        ...(initialResults ? { initialResults } : {}),
+        getLeaderboard: (selectedMode) =>
+          this.leaderboardManager.getLeaderboard(selectedMode),
+        ...(this.challenge ? { challenge: this.challenge } : {}),
+        onBack: () => this.showMenu(),
+        onShare: (shown) => void this.shareResult(puzzleNumber, shown),
+      }),
+      transition
     );
   }
 
@@ -110,9 +140,11 @@ export class ScreenManager {
     this.showScreen(
       createGameScreen(
         level,
-        mode,
+        this.dailyLevelManager.getPuzzleDate(),
         () => this.showMenu(),
-        (moves) => this.leaderboardManager.submitScore(mode, moves)
+        (moves) => this.submitScore(mode, moves),
+        // The finished game gives way to the leaderboard, rising over it.
+        (results) => this.showLeaderboard(mode, results, 'rise')
       )
     );
   }
@@ -133,10 +165,76 @@ export class ScreenManager {
     this.showGame(level, mode);
   }
 
-  private showScreen(next: HTMLElement): void {
+  /** Shares a Wordle-style summary of the player's result. */
+  private async shareResult(
+    puzzleNumber: number,
+    shown: LeaderboardResponse | undefined
+  ): Promise<void> {
+    if (!shown) {
+      showToast('Wait for the leaderboard to load');
+      return;
+    }
+    if (!shown.player) {
+      showToast("Finish today's puzzle to share your score");
+      return;
+    }
+    const outcome = await shareResult({
+      puzzleNumber,
+      day: shown.day,
+      mode: shown.mode,
+      player: shown.player,
+      totalPlayers: shown.totalPlayers,
+    });
+    if (outcome === 'copied') {
+      showToast('Copied your result');
+    } else if (outcome === 'failed') {
+      showToast("Couldn't copy your result");
+    }
+  }
+
+  private async submitScore(
+    mode: LeaderboardMode,
+    moves: number
+  ): Promise<LeaderboardResults> {
+    try {
+      return {
+        response: await this.leaderboardManager.submitScore(mode, moves),
+      };
+    } catch (error: unknown) {
+      console.error('Failed to submit score:', error);
+      const notice =
+        error instanceof ScoreSubmissionError && error.status === 401
+          ? 'Sign in to Reddit to save your score'
+          : "Your score couldn't be saved";
+      return {
+        response: await this.leaderboardManager.getLeaderboard(mode),
+        notice,
+      };
+    }
+  }
+
+  private showScreen(
+    next: HTMLElement,
+    transition: ScreenTransition = 'none'
+  ): void {
     if (this.countdownInterval !== undefined) {
       window.clearInterval(this.countdownInterval);
       this.countdownInterval = undefined;
+    }
+    const previous = this.host.firstElementChild;
+    if (transition === 'rise' && previous) {
+      // Keep the old screen visible (but inert) underneath while the new
+      // one slides up, then drop it.
+      previous.setAttribute('inert', '');
+      this.host.append(next);
+      const animated = riseOver(next, previous, () => {
+        if (next.isConnected) {
+          previous.remove();
+        }
+      });
+      if (animated) {
+        return;
+      }
     }
     this.host.replaceChildren(next);
   }

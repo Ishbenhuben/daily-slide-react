@@ -1,3 +1,15 @@
+/* Shared colors */
+
+:root {
+  --color-text: #1c1c1c;
+  --color-text-muted: #4b5563;
+  --color-background: #f7f1e6;
+  --color-surface: #ffffff;
+  --color-border: #d1d5db;
+  --color-blue: #2d63e0;
+  --color-highlight: #fb4ba3;
+}
+
 *,
 *::before,
 *::after {
@@ -10,12 +22,12 @@
 
 body {
   margin: 0;
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
-  color: #1c1c1c;
-  background-color: #F7F1E6;
-  font-family: "Rubik", sans-serif;
+  color: var(--color-text);
+  background-color: var(--color-background);
+  font-family: 'Rubik', sans-serif;
 }
 
 h1,
@@ -33,11 +45,12 @@ button {
   color: inherit;
 }
 
-/* The game area: a 9:16 box. Sizes inside use container units (cqw/cqh). */
+/* The game area: full height, and no wider than 9:16 (so tall phones use
+   all their height). Sizes inside use container units (cqw/cqh). */
 #app {
   position: relative;
-  width: min(100vw, 56.25vh);
-  aspect-ratio: 9 / 16;
+  width: min(100vw, 56.25dvh);
+  height: 100dvh;
   overflow: hidden;
   container-type: size;
   touch-action: none;
@@ -51,6 +64,14 @@ button {
   inset: 0;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+  }
+}
+
 /* Shared buttons */
 
 .icon-button {
@@ -58,13 +79,13 @@ button {
   place-items: center;
   width: 44px;
   height: 44px;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--color-border);
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--color-surface);
   cursor: pointer;
 }
 
-.icon-button:disabled {
+.icon-button[aria-disabled="true"] {
   opacity: 0.45;
   cursor: default;
 }
@@ -164,6 +185,47 @@ button {
   font-size: 26px;
   font-weight: 700;
   line-height: 1.02;
+}
+
+.menu-puzzle-meta {
+  margin-top: 4px;
+  color: #686868;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.menu-grid {
+  --grid-size: max(28px, min(300px, 100cqw - 48px, 50cqh, 100cqh - 344px));
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: 8px;
+  width: var(--grid-size);
+  height: var(--grid-size);
+}
+
+.menu-grid span {
+  border-radius: 8px;
+}
+
+/* Someone's shared score to beat. */
+.challenge-banner {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #fdf0c2;
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.menu-buttons .challenge-banner {
+  max-width: 300px;
+}
+
+.leaderboard-body .challenge-banner {
+  margin-bottom: 16px;
 }
 
 .menu-buttons {
@@ -527,138 +589,422 @@ button {
 }
 
 /* Leaderboard */
+/* Leaderboard: header, mode tabs, a scrolling body (histogram + ranking)
+   and the player's own rank pinned at the bottom. */
+
+.leaderboard-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 24px 20px;
+  /* Above the screen it rises over. */
+  z-index: 1;
+  background: var(--color-background);
+}
+
+.leaderboard-header {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+}
+
+.leaderboard-header .back-button {
+  position: static;
+}
+
+.leaderboard-header .icon-button {
+  border: 0;
+}
+
+.leaderboard-heading {
+  text-align: center;
+  line-height: 1.25;
+}
 
 .leaderboard-title {
-  position: absolute;
-  top: 54px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-size: 30px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
-.mode-tabs {
-  position: absolute;
-  top: 112px;
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: center;
-  gap: 12px;
+.leaderboard-subtitle {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.mode-tab {
-  width: min(140px, max(100px, (100cqw - 48px) / 2));
-  height: 48px;
+.segmented-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #ebe3d4;
+}
+
+.segmented-tab {
+  height: 36px;
   border: 0;
   border-radius: 10px;
-  background: #6b7280;
-  color: #ffffff;
-  font-size: 18px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 200ms ease-out,
+    color 200ms ease-out;
+}
+
+.segmented-tab.is-selected {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.leaderboard-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* Room for bars to grow without clipping. */
+  padding-top: 4px;
+}
+
+.leaderboard-message {
+  margin-top: 40px;
+  color: var(--color-text-muted);
+  font-size: 15px;
+  text-align: center;
+}
+
+.leaderboard-retry {
+  display: block;
+  margin: 12px auto 0;
+  padding: 8px 20px;
+  border: 1px solid #ddd6c8;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.35);
+  font-size: 15px;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.mode-tab.is-selected {
-  background: var(--selected-color);
-}
+/* Podium of the three best scores: 2nd, 1st, 3rd */
 
-.day-label {
-  position: absolute;
-  top: 178px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  color: #4b5563;
-  font-size: 16px;
-}
-
-.leaderboard-screen-list {
-  position: absolute;
-  top: 218px;
-  left: 24px;
-  right: 24px;
-}
-
-/* Shared leaderboard list (leaderboard screen and result panel). Sizes come
-   from --font-size, --row-height and --message-font-size. */
-.leaderboard-list-rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--font-size);
-}
-
-.leaderboard-list-row {
-  display: flex;
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
   gap: 8px;
-  height: var(--row-height);
+  margin-bottom: 20px;
 }
 
-.leaderboard-list-name {
-  flex: 1;
+.podium-spot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   min-width: 0;
+}
+
+.podium-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.podium-crown svg {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.podium-player .avatar {
+  width: 40px;
+  height: 40px;
+  margin-bottom: 6px;
+  font-size: 19px;
+}
+
+.podium-name {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: left;
+  font-size: 13px;
+  font-weight: 800;
 }
 
-.leaderboard-list-score {
-  flex-shrink: 0;
-  text-align: right;
+.podium-moves {
+  color: var(--color-text-muted);
+  font-size: 12px;
 }
 
-.leaderboard-list-message {
-  text-align: center;
-  font-size: var(--message-font-size);
-  overflow-wrap: anywhere;
+.podium-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding-top: 8px;
+  border-top: 6px solid var(--place-color);
+  border-radius: 16px 16px 4px 4px;
+  background: var(--color-surface);
+  transform-origin: bottom;
 }
 
-.retry-button {
-  position: absolute;
-  top: max(280px, 100cqh - 64px);
-  left: 50%;
-  transform: translate(-50%, -50%);
-  padding: 4px 8px;
-  border: 0;
-  background: none;
-  color: #3366cc;
-  font-size: 20px;
-  cursor: pointer;
+.podium-spot.is-place-1 .podium-block {
+  height: 96px;
 }
 
-/* Game */
+.podium-spot.is-place-2 .podium-block {
+  height: 76px;
+}
+
+.podium-spot.is-place-3 .podium-block {
+  height: 60px;
+}
+
+.podium-spot.is-player .podium-block {
+  background: #e6eefc;
+}
+
+.podium-place {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.podium-tied {
+  margin-top: 4px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+/* Avatars: a rounded square with the player's initial. */
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.avatar.is-solid {
+  background: var(--place-color);
+  color: #ffffff;
+}
+
+.podium-spot.is-place-1 .avatar.is-solid {
+  color: var(--color-text);
+}
+
+.avatar.is-soft {
+  background: #fdf0c2;
+  color: var(--color-text);
+}
+
+.avatar.is-inverse {
+  background: var(--color-surface);
+  color: var(--color-blue);
+}
+
+/* Ranking list */
+
+.ranking {
+  display: grid;
+  /* Long names ellipsize instead of widening the list. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ranking-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 18px 0 14px;
+  border-radius: 16px;
+  background: var(--color-surface);
+}
+
+.ranking-row.is-player {
+  box-shadow: inset 0 0 0 2px var(--color-blue);
+}
+
+.ranking-rank {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  color: var(--color-text-muted);
+  font-size: 15px;
+}
+
+.ranking-who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.ranking-tied {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.ranking-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.ranking-moves {
+  flex: none;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* The player's own rank, pinned to the bottom. */
+
+.your-rank {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 18px;
+  border-radius: 18px;
+  background: var(--color-blue);
+  color: #ffffff;
+}
+
+.your-rank-number {
+  min-width: 36px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.your-rank-detail {
+  flex: 1;
+  min-width: 0;
+}
+
+.your-rank-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.your-rank-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.your-rank-moves {
+  flex: none;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+/* Game: a column of header, stats, board (takes the spare height), targets
+   and actions. */
 
 .game-screen {
-  --target-row-height: clamp(132px, 24cqh + 32px, 148px);
-}
-
-.swipe-count {
-  position: absolute;
-  top: 80px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-size: 18px;
-}
-
-.game-controls {
-  position: absolute;
-  top: 12px;
-  right: 16px;
   display: flex;
-  gap: 10px;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 24px 20px;
 }
 
-/* Space between the header and the targets; the board centres in it,
-   leaving 44px of status space underneath. */
+.game-header {
+  display: grid;
+  grid-template-columns: 36px 1fr 36px;
+  align-items: center;
+}
+
+.game-header .back-button,
+.game-header .help-button {
+  position: static;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+}
+
+/* Bare icon, no white box. */
+.game-header .help-button {
+  background: transparent;
+}
+
+.game-title {
+  text-align: center;
+  line-height: 1.25;
+}
+
+.game-title-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.game-title-date {
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.stat-card {
+  padding: 10px 16px 8px;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.stat-label {
+  color: #4b5563;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.stat-value {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.stat-value-par {
+  color: #2d63e0;
+}
+
+/* inline-block so the bump animation's scale applies. */
+.stat-number {
+  display: inline-block;
+}
+
+.stat-total {
+  color: #6b7280;
+  font-size: 20px;
+}
+
+/* The board centres in the spare height. */
 .play-area {
-  position: absolute;
-  top: 140px;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--target-row-height) + 46px);
-  padding-bottom: 44px;
+  flex: 1;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -668,8 +1014,8 @@ button {
 .board-grid {
   --gap: 4px; /* Must match TILE_GAP in game_screen.ts. */
   --tile-size: min(
-    64px,
-    (100cqw - 48px - var(--gap) * (var(--columns) - 1)) / var(--columns),
+    96px,
+    (100cqw - var(--gap) * (var(--columns) - 1)) / var(--columns),
     (100cqh - var(--gap) * (var(--rows) - 1)) / var(--rows)
   );
   --stride: calc(var(--tile-size) + var(--gap));
@@ -682,13 +1028,17 @@ button {
   overflow: hidden;
 }
 
+.board-grid.is-celebrating {
+  overflow: visible;
+}
+
 .board-tile {
   position: absolute;
   top: 0;
   left: 0;
   width: var(--tile-size);
   height: var(--tile-size);
-  border-radius: 8px;
+  border-radius: calc(var(--tile-size) * 0.2);
   cursor: pointer;
   transform: translate(
     calc(var(--col) * var(--stride) + var(--dx, 0px)),
@@ -697,89 +1047,408 @@ button {
 }
 
 .target-row {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 30px;
-  height: var(--target-row-height);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .target-instruction {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 22px;
-  color: #4b5563;
+  color: var(--color-text-muted);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-transform: uppercase;
 }
 
 .target-slots {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  height: calc(100% - 34px);
-  margin-top: 6px;
+  gap: 12px;
+  height: clamp(112px, 17cqh, 126px);
 }
 
 .target-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  margin: 0 4px;
+  min-width: 0;
   border: 2px solid transparent;
-  border-radius: 8px;
-  background: #ffffff;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.55);
+  transition:
+    background-color 250ms ease-out,
+    border-color 250ms ease-out;
 }
 
 .target-card.is-satisfied {
   border-color: #22c55e;
-  background: #dcfce7;
+  background: #e8fbe6;
 }
 
-.target-label {
-  font-size: 16px;
+.target-check {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #f7f1e6;
+  border-radius: 50%;
+  background: #22c55e;
 }
 
-.target-card.is-satisfied .target-label {
-  color: #166534;
+.target-card.is-satisfied .target-check {
+  display: grid;
+}
+
+.target-check svg {
+  display: block;
 }
 
 .target-grid {
   display: grid;
   grid-template-columns: repeat(var(--columns), var(--mini-tile));
   grid-auto-rows: var(--mini-tile);
-  gap: 2px;
+  gap: 3px; /* Must match tileGap in createTargetBoardsRow. */
+  margin-bottom: 8px;
+  opacity: 0.65;
+  transition: opacity 250ms ease-out;
+}
+
+.target-card.is-satisfied .target-grid {
+  opacity: 1;
 }
 
 .target-tile {
-  border-radius: 2px;
+  border-radius: 3px;
 }
 
-/* Score panel shown over the board when all targets are matched. Taps pass
-   through it, as before. */
-.result-panel {
+.target-label {
+  color: #4b5563;
+  font-size: 13px;
+  font-weight: 700;
+  transition: color 250ms ease-out;
+}
+
+.target-card.is-satisfied .target-label {
+  color: #1c1c1c;
+}
+
+.game-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.text-button {
+  height: 44px;
+  border: 1px solid #ddd6c8;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.35);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.text-button[aria-disabled="true"] {
+  color: #9ca3af;
+  cursor: default;
+}
+
+/* How to play modal */
+
+/* Overlay and card */
+
+.how-to-play {
   position: absolute;
   inset: 0;
-  margin: auto;
-  width: min(320px, 100cqw - 24px);
-  height: min(340px, 100cqh - 80px);
-  padding: 14px 12px 0;
-  border: 2px solid rgb(156 163 175 / 0.96);
-  border-radius: 12px;
-  background: rgb(255 255 255 / 0.96);
-  text-align: center;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 42px 20px calc(var(--target-row-height, 140px) + 44px);
+  overflow-y: auto;
+  background: rgb(28 28 28 / 0.45);
+  animation: how-to-play-fade 160ms ease-out;
+}
+
+/* A separate keyframe is needed: flipping the entry animation to `reverse`
+   does not restart it, so the backdrop used to snap straight to hidden. */
+.how-to-play.is-closing {
+  animation: how-to-play-fade-out 220ms ease-in forwards;
   pointer-events: none;
 }
 
-.result-panel-title {
-  font-size: 18px;
+.how-to-play-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(100%, 318px);
+  padding: 22px 22px 32px;
+  border-radius: 22px;
+  background: var(--color-surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+  animation: how-to-play-rise 200ms ease-out;
 }
 
-.result-panel-summary {
-  min-height: 16px;
-  margin: 10px 0 8px;
+.how-to-play.is-closing .how-to-play-card {
+  animation: how-to-play-sink 220ms ease-in forwards;
+}
+
+.how-to-play-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.how-to-play-title {
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.how-to-play-start {
+  margin-top: 12px;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  color: #ffffff;
+  background: var(--color-blue);
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Rules */
+
+.how-to-play-rules {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.how-to-play-rule {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.how-to-play-rule-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.how-to-play-rule-title {
+  margin-bottom: -2px;
   font-size: 13px;
-  overflow-wrap: anywhere;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.how-to-play-rule-text {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.how-to-play-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 69px;
+  height: 48px;
+  border-radius: 9px;
+  background: var(--color-background);
+}
+
+/* Rule 1: swipe demo */
+
+.how-to-play-icon.is-swipe {
+  height: 69px;
+}
+
+.swipe-demo-frame {
+  position: relative;
+}
+
+.swipe-demo {
+  position: relative;
+  width: 46px; /* 4 tiles of 10px + 3 gaps of 2px */
+  height: 46px;
+  overflow: hidden;
+}
+
+.swipe-demo-tile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 2.5px;
+}
+
+.swipe-demo-tile.is-sliding {
+  transition: transform var(--slide-ms) ease-in-out;
+}
+
+.swipe-demo-lane {
+  --lane: 0;
+  position: absolute;
+  top: calc(var(--lane) * 12px - 3px);
+  left: -3px;
+  width: 52px;
+  height: 16px;
+  border: 1.5px dashed var(--color-text);
+  border-radius: 5px;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+  pointer-events: none;
+}
+
+.swipe-demo-lane.is-column {
+  top: -3px;
+  left: calc(var(--lane) * 12px - 3px);
+  width: 16px;
+  height: 52px;
+}
+
+.swipe-demo-lane.is-visible {
+  opacity: 1;
+}
+
+/* Rule 2: targets icon */
+
+.how-to-play-icon.is-targets {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.how-to-play-mini-targets {
+  display: flex;
+  gap: 4px;
+}
+
+.how-to-play-mini-target {
+  display: grid;
+  grid-template-columns: repeat(2, 6px);
+  gap: 1px;
+  padding: 2px;
+  border-radius: 3px;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1.5px var(--color-highlight);
+}
+
+.how-to-play-mini-target span {
+  width: 6px;
+  height: 6px;
+  border-radius: 1.5px;
+}
+
+/* Target row, lifted above the backdrop while the modal is open */
+
+.game-screen.is-showing-help .target-row {
+  z-index: 11;
+  pointer-events: none;
+}
+
+.game-screen.is-showing-help .target-instruction {
+  color: #ffffff;
+}
+
+.game-screen.is-showing-help .target-card {
+  /* Solid, since the normal card background is translucent. */
+  background: var(--color-surface);
+  border-color: var(--color-highlight);
+  box-shadow: 0 0 0 3px rgb(251 75 163 / 0.35);
+  animation: how-to-play-target-pulse 1.4s ease-in-out infinite;
+}
+
+.game-screen.is-showing-help .target-instruction,
+.game-screen.is-showing-help .target-card {
+  transition:
+    color 220ms ease-in,
+    border-color 220ms ease-in,
+    box-shadow 220ms ease-in;
+}
+
+/* While the backdrop fades, ease the highlight back to the resting look. */
+.game-screen.is-hiding-help .target-instruction {
+  color: var(--color-text-muted);
+}
+
+.game-screen.is-hiding-help .target-card {
+  border-color: transparent;
+  box-shadow: 0 0 0 0 rgb(251 75 163 / 0);
+  animation: none;
+}
+
+/* On short screens the lifted row could draw over the help card. Hide the
+   instruction if the card reaches it, and if the card reaches the targets,
+   leave the whole row under the backdrop without the highlight. */
+.game-screen.is-showing-help.help-covers-instruction .target-instruction {
+  visibility: hidden;
+}
+
+.game-screen.is-showing-help.help-covers-targets .target-row {
+  z-index: auto;
+}
+
+.game-screen.is-showing-help.help-covers-targets .target-instruction {
+  color: var(--color-text-muted);
+}
+
+.game-screen.is-showing-help.help-covers-targets .target-card {
+  border-color: transparent;
+  box-shadow: none;
+  animation: none;
+}
+
+/* Animations */
+
+@keyframes how-to-play-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes how-to-play-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes how-to-play-rise {
+  from {
+    transform: translateY(12px);
+  }
+}
+
+@keyframes how-to-play-sink {
+  to {
+    transform: translateY(12px);
+  }
+}
+
+@keyframes how-to-play-target-pulse {
+  50% {
+    box-shadow: 0 0 0 6px rgb(251 75 163 / 0.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .how-to-play,
+  .how-to-play-card,
+  .how-to-play.is-closing .how-to-play-card,
+  .game-screen.is-showing-help .target-card {
+    animation: none;
+  }
 }

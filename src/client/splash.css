@@ -235,6 +235,16 @@ body {
   font-weight: 400;
 }
 
+/* A shared score to beat, in place of the tagline. */
+.tagline.is-challenge {
+  width: min(280px, 80vw);
+  margin: 8px auto 0;
+  white-space: normal;
+  color: #1f2027;
+  font-weight: 600;
+  text-align: center;
+}
+
 .daily-footer {
   position: absolute;
   z-index: 2;

@@ -1,3 +1,4 @@
+import { onPress } from './button';
 import { createElement } from './dom';
 
 // Official SVG icons (src/client/assets/icons). `?no-inline` keeps them as
@@ -42,6 +43,6 @@ export function createIconButton(
   image.draggable = false;
   button.append(image);
 
-  button.addEventListener('click', onClick);
+  onPress(button, onClick);
   return button;
 }

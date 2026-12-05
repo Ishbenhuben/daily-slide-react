@@ -1,5 +1,6 @@
 import { context, requestExpandedMode } from '@devvit/web/client';
 import { getPostPuzzleDate } from '../shared/post_puzzle_date';
+import { describeChallenge, getChallenge } from './challenge';
 
 const startButton = document.querySelector<HTMLButtonElement>('#start-button');
 const puzzleDate = document.querySelector<HTMLElement>('#puzzle-date');
@@ -24,6 +25,14 @@ const displayDate = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 }).format(new Date(`${postDate}T00:00:00.000Z`));
 puzzleDate.textContent = `DAILY PUZZLE - ${displayDate}`;
+
+// Opened from someone's shared result: show their score to beat.
+const challenge = getChallenge(postDate);
+const tagline = document.querySelector<HTMLElement>('.tagline');
+if (challenge && tagline) {
+  tagline.textContent = describeChallenge(challenge);
+  tagline.classList.add('is-challenge');
+}
 
 const boardSize = 6;
 const tileColors = ['#ffcd38', '#ff4d61', '#3c79ff', '#2ecf7d'];

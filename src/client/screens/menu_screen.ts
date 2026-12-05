@@ -3,6 +3,7 @@ import { createIconButton, ICONS } from './icon';
 import { getPuzzleNumber } from '../../shared/post_puzzle_date';
 import { DEFAULT_LEVEL_PARS } from '../../shared/api';
 import type { StreakResponse } from '../../shared/api';
+import { describeChallenge, type Challenge } from '../challenge';
 
 const LOGO_COLORS: readonly number[] = [0xffcd38, 0xff4d61, 0x3c79ff, 0x2ecf7d];
 
@@ -12,7 +13,8 @@ export function createMenuScreen(
   onLeaderboard: () => void,
   puzzleDate: string | undefined,
   onCommunityChallenges: () => void,
-  onCreateBoard: () => void
+  onCreateBoard: () => void,
+  challenge?: Challenge
 ): HTMLElement {
   const screen = createElement('div', 'screen menu-screen');
 
@@ -48,6 +50,12 @@ export function createMenuScreen(
     createCommunityChallengesButton(onCommunityChallenges),
     createMakeYourOwnCard(onCreateBoard)
   );
+
+  if (challenge) {
+    buttons.prepend(
+      createElement('p', 'challenge-banner', `🎯 ${describeChallenge(challenge)}`)
+    );
+  }
 
   const countdown = createElement(
     'p',

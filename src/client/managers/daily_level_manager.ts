@@ -2,7 +2,7 @@ import { BoardData } from '../models/board_data';
 import { Level } from './game_manager';
 import { DEFAULT_LEVEL_PARS } from '../../shared/api';
 
-const CHALLENGE_GAME_COLORS: readonly number[] = [
+export const GAME_COLORS: readonly number[] = [
   0xFFC21A, 0xE8364A, 0x2D63E0, 0x16B364,
 ];
 
@@ -23,8 +23,10 @@ export class DailyLevelManager {
     return this.getCurrentLevels().challenge;
   }
 
+  /** The YYYY-MM-DD day the current levels belong to. */
   getPuzzleDate(): string {
-    return this.postPuzzleDate ?? getCurrentUtcDay();
+    this.getCurrentLevels();
+    return this.currentDay;
   }
 
   private getCurrentLevels(): { standard: Level; challenge: Level } {
@@ -40,9 +42,9 @@ export class DailyLevelManager {
   private createLevels(day: string): { standard: Level; challenge: Level } {
     const standardRandom = createSeededRandom(`${day}:standard`);
     const excludedColorIndex = Math.floor(
-      standardRandom() * CHALLENGE_GAME_COLORS.length
+      standardRandom() * GAME_COLORS.length
     );
-    const standardColors = CHALLENGE_GAME_COLORS.filter(
+    const standardColors = GAME_COLORS.filter(
       (_, index) => index !== excludedColorIndex
     );
 
@@ -57,7 +59,7 @@ export class DailyLevelManager {
       challenge: this.createRandomLevel(
         5,
         5,
-        CHALLENGE_GAME_COLORS,
+        GAME_COLORS,
         createSeededRandom(`${day}:challenge`),
         DEFAULT_LEVEL_PARS.challenge
       ),

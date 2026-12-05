@@ -11,6 +11,7 @@ import type {
   SubmitLeaderboardScoreResponse,
 } from '../../shared/api';
 import { DEFAULT_LEVEL_PARS } from '../../shared/api';
+import { readLeaderboard, saveScore } from '../../shared/leaderboard';
 import { getPostPuzzleDate } from '../../shared/post_puzzle_date';
 import { calculateStreak, getUtcDayNumber } from '../../shared/streak';
 
@@ -19,8 +20,7 @@ type ErrorResponse = {
   message: string;
 };
 
-const LEADERBOARD_SIZE = 10;
-const LEADERBOARD_TTL_SECONDS = 90 * 24 * 60 * 60;
+const PAR_TTL_SECONDS = 90 * 24 * 60 * 60;
 
 export const api = new Hono();
 
@@ -115,7 +115,12 @@ api.get('/leaderboard', async (c) => {
   const day =
     getPostPuzzleDate(context.postData?.puzzleDate) ?? getCurrentUtcDay();
   try {
-    const leaderboard = await readLeaderboard(mode, day);
+    const leaderboard = await readLeaderboard(
+      redis,
+      day,
+      mode,
+      context.userId
+    );
     return c.json<LeaderboardResponse>(leaderboard);
   } catch (error) {
     console.error(`Leaderboard read failed for ${day}/${mode}:`, error);
@@ -217,31 +222,20 @@ api.post('/leaderboard', async (c) => {
 
   const postPuzzleDate = getPostPuzzleDate(context.postData?.puzzleDate);
   const day = postPuzzleDate ?? getCurrentUtcDay();
-  const key = getLeaderboardKey(day, mode);
-  const usernamesKey = `${key}:usernames`;
-
   try {
-    const [username, previousBest] = await Promise.all([
-      reddit.getCurrentUsername(),
-      redis.zScore(key, userId),
-    ]);
-    const isPersonalBest =
-      previousBest === undefined || moves < previousBest;
-    const bestScore = isPersonalBest ? moves : previousBest;
-
-    if (isPersonalBest) {
-      await redis.zAdd(key, { member: userId, score: moves });
-    }
-
-    await redis.hSet(usernamesKey, { [userId]: username ?? 'Redditor' });
-    await Promise.all([
-      redis.expire(key, LEADERBOARD_TTL_SECONDS),
-      redis.expire(usernamesKey, LEADERBOARD_TTL_SECONDS),
-    ]);
+    const username = (await reddit.getCurrentUsername()) ?? 'Redditor';
+    const { bestScore, isPersonalBest } = await saveScore(
+      redis,
+      day,
+      mode,
+      userId,
+      username,
+      moves
+    );
 
     const par = await recordLevelCompletion(day, mode, userId, moves);
     await recordPuzzleCompletion(userId, postPuzzleDate);
-    const leaderboard = await readLeaderboard(mode, day);
+    const leaderboard = await readLeaderboard(redis, day, mode, userId);
     return c.json<SubmitLeaderboardScoreResponse>({
       ...leaderboard,
       bestScore,
@@ -263,10 +257,6 @@ function isLeaderboardMode(value: unknown): value is LeaderboardMode {
 
 function getCurrentUtcDay(): string {
   return new Date().toISOString().slice(0, 10);
-}
-
-function getLeaderboardKey(day: string, mode: LeaderboardMode): string {
-  return `leaderboard:v1:${day}:${mode}`;
 }
 
 function getStreakKey(userId: string): string {
@@ -347,7 +337,7 @@ async function recordLevelCompletion(
     });
     await transaction.hIncrBy(key, 'total', moves);
     await transaction.hIncrBy(key, 'count', 1);
-    await transaction.expire(key, LEADERBOARD_TTL_SECONDS);
+    await transaction.expire(key, PAR_TTL_SECONDS);
     const results = await transaction.exec();
     if (results.length > 0) {
       return nextPar;
@@ -422,22 +412,3 @@ async function readStreak(
   };
 }
 
-async function readLeaderboard(
-  mode: LeaderboardMode,
-  day: string
-): Promise<LeaderboardResponse> {
-  const key = getLeaderboardKey(day, mode);
-  const scores = await redis.zRange(key, 0, LEADERBOARD_SIZE - 1, {
-    by: 'rank',
-  });
-  const entries = await Promise.all(
-    scores.map(async ({ member, score }, index) => ({
-      rank: index + 1,
-      username:
-        (await redis.hGet(`${key}:usernames`, member)) ?? 'Redditor',
-      moves: score,
-    }))
-  );
-
-  return { day, mode, entries };
-}
