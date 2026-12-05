@@ -31,9 +31,19 @@ const DOWN_ARROW_SVG =
   '<path d="M5 1.5V12.5M5 12.5L1.5 9M5 12.5L8.5 9" stroke="#8a867d" ' +
   'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-export function createHowToPlayModal(
-  onClose: () => void = () => {}
-): HTMLElement {
+const CLOSE_MS = 220; // Must match the closing animations in game.css.
+
+type HowToPlayModalOptions = {
+  /** Called as soon as the closing fade starts. */
+  onClosing?: () => void;
+  /** Called once the fade has finished and the dialog is removed. */
+  onClose?: () => void;
+};
+
+export function createHowToPlayModal({
+  onClosing = () => {},
+  onClose = () => {},
+}: HowToPlayModalOptions = {}): HTMLElement {
   const overlay = createElement('div', 'how-to-play');
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
@@ -46,10 +56,11 @@ export function createHowToPlayModal(
     }
     closed = true;
     overlay.classList.add('is-closing');
+    onClosing();
     window.setTimeout(() => {
       overlay.remove();
       onClose();
-    }, 160);
+    }, CLOSE_MS);
   };
 
   const header = createElement('header', 'how-to-play-header');

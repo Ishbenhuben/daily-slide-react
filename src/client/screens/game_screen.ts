@@ -258,11 +258,74 @@ export function createGameScreen(
   }
 
   screen.classList.add('is-showing-help');
-  screen.append(
-    createHowToPlayModal(() => screen.classList.remove('is-showing-help'))
-  );
+  let stopWatchingOverlap = (): void => {};
+  const helpModal = createHowToPlayModal({
+    // Fade the target highlight out alongside the backdrop, then drop the
+    // lifted z-index once the backdrop is gone.
+    onClosing: () => screen.classList.add('is-hiding-help'),
+    onClose: () => {
+      stopWatchingOverlap();
+      screen.classList.remove(
+        'is-showing-help',
+        'is-hiding-help',
+        'help-covers-instruction',
+        'help-covers-targets'
+      );
+    },
+  });
+  screen.append(helpModal);
+  stopWatchingOverlap = watchHelpOverlap(screen, helpModal);
 
   return screen;
+}
+
+/**
+ * The target row is lifted above the help backdrop, so on short screens it
+ * could draw over the help card. Flag the parts the card overlaps so CSS can
+ * hide the instruction text or drop the target highlight instead.
+ */
+function watchHelpOverlap(screen: HTMLElement, modal: HTMLElement): () => void {
+  const card = modal.querySelector('.how-to-play-card');
+  const instruction = screen.querySelector('.target-instruction');
+  const slots = screen.querySelector('.target-slots');
+  if (!card || !instruction || !slots) {
+    return () => {};
+  }
+
+  const overlaps = (a: Element, b: Element): boolean => {
+    const first = a.getBoundingClientRect();
+    const second = b.getBoundingClientRect();
+    return (
+      first.left < second.right &&
+      second.left < first.right &&
+      first.top < second.bottom &&
+      second.top < first.bottom
+    );
+  };
+  const check = (): void => {
+    if (!modal.isConnected) {
+      return;
+    }
+    screen.classList.toggle(
+      'help-covers-instruction',
+      overlaps(card, instruction)
+    );
+    screen.classList.toggle('help-covers-targets', overlaps(card, slots));
+  };
+
+  const resizeObserver = new ResizeObserver(check);
+  resizeObserver.observe(screen);
+  resizeObserver.observe(card);
+  modal.addEventListener('scroll', check);
+  // The card rises into place, so measure again once it has settled.
+  card.addEventListener('animationend', check);
+  requestAnimationFrame(check);
+
+  return () => {
+    resizeObserver.disconnect();
+    modal.removeEventListener('scroll', check);
+    card.removeEventListener('animationend', check);
+  };
 }
 
 /** A YYYY-MM-DD day as e.g. "Dec 2, 2026". */

@@ -631,8 +631,11 @@ button {
   animation: how-to-play-fade 160ms ease-out;
 }
 
+/* A separate keyframe is needed: flipping the entry animation to `reverse`
+   does not restart it, so the backdrop used to snap straight to hidden. */
 .how-to-play.is-closing {
-  animation: how-to-play-fade 160ms ease-in reverse forwards;
+  animation: how-to-play-fade-out 220ms ease-in forwards;
+  pointer-events: none;
 }
 
 .how-to-play-card {
@@ -648,7 +651,7 @@ button {
 }
 
 .how-to-play.is-closing .how-to-play-card {
-  animation: how-to-play-rise 160ms ease-in reverse forwards;
+  animation: how-to-play-sink 220ms ease-in forwards;
 }
 
 .how-to-play-header {
@@ -824,6 +827,46 @@ button {
   animation: how-to-play-target-pulse 1.4s ease-in-out infinite;
 }
 
+.game-screen.is-showing-help .target-instruction,
+.game-screen.is-showing-help .target-card {
+  transition:
+    color 220ms ease-in,
+    border-color 220ms ease-in,
+    box-shadow 220ms ease-in;
+}
+
+/* While the backdrop fades, ease the highlight back to the resting look. */
+.game-screen.is-hiding-help .target-instruction {
+  color: var(--color-text-muted);
+}
+
+.game-screen.is-hiding-help .target-card {
+  border-color: transparent;
+  box-shadow: 0 0 0 0 rgb(251 75 163 / 0);
+  animation: none;
+}
+
+/* On short screens the lifted row could draw over the help card. Hide the
+   instruction if the card reaches it, and if the card reaches the targets,
+   leave the whole row under the backdrop without the highlight. */
+.game-screen.is-showing-help.help-covers-instruction .target-instruction {
+  visibility: hidden;
+}
+
+.game-screen.is-showing-help.help-covers-targets .target-row {
+  z-index: auto;
+}
+
+.game-screen.is-showing-help.help-covers-targets .target-instruction {
+  color: var(--color-text-muted);
+}
+
+.game-screen.is-showing-help.help-covers-targets .target-card {
+  border-color: transparent;
+  box-shadow: none;
+  animation: none;
+}
+
 /* Animations */
 
 @keyframes how-to-play-fade {
@@ -832,8 +875,20 @@ button {
   }
 }
 
+@keyframes how-to-play-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
 @keyframes how-to-play-rise {
   from {
+    transform: translateY(12px);
+  }
+}
+
+@keyframes how-to-play-sink {
+  to {
     transform: translateY(12px);
   }
 }
@@ -847,6 +902,7 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .how-to-play,
   .how-to-play-card,
+  .how-to-play.is-closing .how-to-play-card,
   .game-screen.is-showing-help .target-card {
     animation: none;
   }
