@@ -1154,6 +1154,16 @@ button {
   cursor: pointer;
 }
 
+.game-actions.has-skip {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+/* Testers only (local dev and subreddit mods). */
+.skip-button {
+  border-style: dashed;
+  color: #6b7280;
+}
+
 .text-button[aria-disabled="true"] {
   color: #9ca3af;
   cursor: default;

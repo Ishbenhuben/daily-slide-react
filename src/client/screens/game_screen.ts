@@ -66,10 +66,15 @@ export function createGameScreen<Results>(
   level: Level,
   day: string,
   onBackToMenu: () => void,
-  /** Submits the score; called as soon as every target is matched. */
-  onGameComplete: (moves: number) => Promise<Results>,
+  /**
+   * Submits the score; called as soon as every target is matched. `skipped`
+   * is true when a tester skipped at least one target this run.
+   */
+  onGameComplete: (moves: number, skipped: boolean) => Promise<Results>,
   /** Called once the celebration has played, with the submission. */
-  onShowResults: (results: Promise<Results>) => void
+  onShowResults: (results: Promise<Results>) => void,
+  /** Resolves true for testers (local dev, or a mod on Reddit). */
+  canSkip: Promise<boolean>
 ): HTMLElement {
   const screen = createElement('div', 'screen game-screen');
 
@@ -143,6 +148,8 @@ export function createGameScreen<Results>(
   };
   // Set while every target is matched; undo or restart clears it.
   let isGameComplete = false;
+  // Set once a tester skips a target; only restart clears it.
+  let usedSkip = false;
   let resultsTimer: number | undefined;
   const cancelResults = (): void => {
     isGameComplete = false;
@@ -176,7 +183,7 @@ export function createGameScreen<Results>(
     const isComplete = satisfiedGoalIndices.size === level.targetBoards.length;
     if (isComplete && !isGameComplete) {
       isGameComplete = true;
-      const results = onGameComplete(swipeCount);
+      const results = onGameComplete(swipeCount, usedSkip);
       // The results screen reports failures; this just marks it handled in
       // case the player undoes before that screen opens.
       results.catch(() => undefined);
@@ -209,6 +216,7 @@ export function createGameScreen<Results>(
     targetNumber.textContent = '0';
     targetBoardsRow.resetSatisfiedGoals();
     cancelResults();
+    usedSkip = false;
   };
   screen.append(
     header,
@@ -218,13 +226,31 @@ export function createGameScreen<Results>(
     actions
   );
 
-  if (import.meta.env.DEV || import.meta.env.VITE_DEBUG_KEYS === 'true') {
-    addDebugKeys(screen, () => {
-      const nextGoalIndex = level.targetBoards.findIndex(
-        (_, index) => !satisfiedGoalIndices.has(index)
-      );
-      if (nextGoalIndex !== -1) {
-        board.debugCompleteTarget(nextGoalIndex);
+  // Tester skip: completes the next unmatched target. Shown as a button
+  // (and the Space key) for local dev and subreddit mods only.
+  const skipNextTarget = (): void => {
+    const nextGoalIndex = level.targetBoards.findIndex(
+      (_, index) => !satisfiedGoalIndices.has(index)
+    );
+    if (nextGoalIndex !== -1) {
+      usedSkip = true;
+      board.debugCompleteTarget(nextGoalIndex);
+    }
+  };
+  const enableSkip = (): void => {
+    const skipButton = createTextButton('Skip', skipNextTarget);
+    skipButton.classList.add('skip-button');
+    skipButton.setAttribute('aria-label', 'Skip to the next target (testing)');
+    actions.classList.add('has-skip');
+    actions.append(skipButton);
+    addDebugKeys(screen, skipNextTarget);
+  };
+  if (import.meta.env.VITE_DEBUG_KEYS === 'true') {
+    enableSkip();
+  } else {
+    void canSkip.then((allowed) => {
+      if (allowed) {
+        enableSkip();
       }
     });
   }
@@ -320,7 +346,7 @@ function formatPuzzleDay(day: string): string {
   });
 }
 
-// QA/debug keys, only in dev builds or with VITE_DEBUG_KEYS=true:
+// Tester keys, only for local dev, mods, or with VITE_DEBUG_KEYS=true:
 // Space completes the next unmatched target.
 function addDebugKeys(
   screen: HTMLElement,

@@ -1,4 +1,5 @@
 import type {
+  DevAccessResponse,
   LeaderboardMode,
   LeaderboardResponse,
   LeaderboardScoreGroup,
@@ -38,6 +39,21 @@ export class LeaderboardManager {
     }
 
     return result;
+  }
+
+  /** True for subreddit mods; false on any failure. */
+  async getCanSkip(): Promise<boolean> {
+    try {
+      const response = await fetch('/api/dev-access');
+      if (!response.ok) {
+        return false;
+      }
+      const result: unknown = await response.json();
+      return isDevAccessResponse(result) && result.canSkip;
+    } catch (error: unknown) {
+      console.error('Dev access check failed:', error);
+      return false;
+    }
   }
 
   async getLeaderboard(mode: LeaderboardMode): Promise<LeaderboardResponse> {
@@ -103,6 +119,10 @@ function isSubmitLeaderboardScoreResponse(
     value.par > 0 &&
     isLeaderboardResponse(value)
   );
+}
+
+function isDevAccessResponse(value: unknown): value is DevAccessResponse {
+  return isRecord(value) && typeof value.canSkip === 'boolean';
 }
 
 function isLeaderboardMode(value: unknown): value is LeaderboardMode {
