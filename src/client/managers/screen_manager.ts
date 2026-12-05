@@ -47,6 +47,8 @@ export class ScreenManager {
   private countdownInterval: number | undefined;
   /** A score to beat, when the post was opened from someone's share. */
   private readonly challenge: Challenge | undefined;
+  /** Whether this player may skip targets while testing. */
+  private readonly canSkip: Promise<boolean>;
 
   constructor(
     private readonly host: HTMLElement,
@@ -54,6 +56,9 @@ export class ScreenManager {
   ) {
     this.dailyLevelManager = new DailyLevelManager(postPuzzleDate);
     this.challenge = getChallenge(this.dailyLevelManager.getPuzzleDate());
+    this.canSkip = import.meta.env.DEV
+      ? Promise.resolve(true)
+      : this.leaderboardManager.getCanSkip();
   }
 
   start(): void {
@@ -170,9 +175,10 @@ export class ScreenManager {
         level,
         this.dailyLevelManager.getPuzzleDate(),
         () => this.showMenu(),
-        (moves) => this.submitScore(mode, moves),
+        (moves, skipped) => this.submitScore(mode, moves, skipped),
         // The finished game gives way to the leaderboard, rising over it.
-        (results) => this.showLeaderboard(mode, results, 'rise')
+        (results) => this.showLeaderboard(mode, results, 'rise'),
+        this.canSkip
       )
     );
   }
@@ -250,11 +256,15 @@ export class ScreenManager {
    */
   private async submitScore(
     mode: LeaderboardMode,
-    moves: number
+    moves: number,
+    skipped: boolean
   ): Promise<LeaderboardResults> {
+    // A skipped (tester) run records a random 70-100 moves, so it sits low
+    // on the leaderboard. A real run later still replaces it if better.
+    const score = skipped ? 70 + Math.floor(Math.random() * 31) : moves;
     try {
       return {
-        response: await this.leaderboardManager.submitScore(mode, moves),
+        response: await this.leaderboardManager.submitScore(mode, score),
       };
     } catch (error: unknown) {
       console.error('Failed to submit score:', error);

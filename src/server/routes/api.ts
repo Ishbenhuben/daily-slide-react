@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { context, redis, reddit } from '@devvit/web/server';
 import type {
   DecrementResponse,
+  DevAccessResponse,
   IncrementResponse,
   InitResponse,
   LevelParResponse,
@@ -107,6 +108,23 @@ api.post('/decrement', async (c) => {
     postId,
     type: 'decrement',
   });
+});
+
+// Mods of the subreddit get a Skip button for testing. Skipped runs are
+// never submitted, so this only changes what the client shows.
+api.get('/dev-access', async (c) => {
+  const { subredditName } = context;
+  try {
+    const user = await reddit.getCurrentUser();
+    const permissions =
+      user && subredditName
+        ? await user.getModPermissionsForSubreddit(subredditName)
+        : [];
+    return c.json<DevAccessResponse>({ canSkip: permissions.length > 0 });
+  } catch (error) {
+    console.error('Dev access check failed:', error);
+    return c.json<DevAccessResponse>({ canSkip: false });
+  }
 });
 
 api.get('/leaderboard', async (c) => {

@@ -17,6 +17,11 @@ export type DecrementResponse = {
   count: number;
 };
 
+/** Whether the current player may skip targets while testing (mods). */
+export type DevAccessResponse = {
+  canSkip: boolean;
+};
+
 export type LeaderboardMode = "standard" | "challenge";
 
 export const DEFAULT_LEVEL_PARS: Readonly<Record<LeaderboardMode, number>> = {

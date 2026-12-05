@@ -1,6 +1,9 @@
 import type { BoardData } from '../models/board_data';
 import type { Level } from '../managers/game_manager';
-import { getPuzzleNumber } from '../../shared/post_puzzle_date';
+import {
+  formatPuzzleDate,
+  getPuzzleNumber,
+} from '../../shared/post_puzzle_date';
 import { createBackButton } from './back_button';
 import { createTextButton, setButtonDisabled } from './button';
 import { createElement, toCssColor } from './dom';
@@ -19,6 +22,7 @@ import {
 // Must match the `.board-grid` gap in game.css.
 const TILE_GAP = 4;
 const SLIDE_ANIMATION_MS = 180;
+let hasShownHowToPlayThisSession = false;
 const CHECK_ICON_SVG =
   '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">' +
   '<path d="M2.5 6.2L5 8.5L9.5 3.5" stroke="#ffffff" stroke-width="2" ' +
@@ -66,10 +70,15 @@ export function createGameScreen<Results>(
   level: Level,
   day: string,
   onBackToMenu: () => void,
-  /** Submits the score; called as soon as every target is matched. */
-  onGameComplete: (moves: number) => Promise<Results>,
+  /**
+   * Submits the score; called as soon as every target is matched. `skipped`
+   * is true when a tester skipped at least one target this run.
+   */
+  onGameComplete: (moves: number, skipped: boolean) => Promise<Results>,
   /** Called once the celebration has played, with the submission. */
-  onShowResults: (results: Promise<Results>) => void
+  onShowResults: (results: Promise<Results>) => void,
+  /** Resolves true for testers (local dev, or a mod on Reddit). */
+  canSkip: Promise<boolean>
 ): HTMLElement {
   const screen = createElement('div', 'screen game-screen');
 
@@ -84,7 +93,7 @@ export function createGameScreen<Results>(
       // Days before puzzle #1 (e.g. local test dates) show no number.
       puzzleNumber >= 1 ? `Puzzle # ${puzzleNumber}` : 'Puzzle'
     ),
-    createElement('p', 'game-title-date', formatPuzzleDay(day))
+    createElement('p', 'game-title-date', formatPuzzleDate(day))
   );
   const helpButton = createElement('button', 'icon-button help-button');
   helpButton.type = 'button';
@@ -143,6 +152,8 @@ export function createGameScreen<Results>(
   };
   // Set while every target is matched; undo or restart clears it.
   let isGameComplete = false;
+  // Set once a tester skips a target; only restart clears it.
+  let usedSkip = false;
   let resultsTimer: number | undefined;
   const cancelResults = (): void => {
     isGameComplete = false;
@@ -176,7 +187,7 @@ export function createGameScreen<Results>(
     const isComplete = satisfiedGoalIndices.size === level.targetBoards.length;
     if (isComplete && !isGameComplete) {
       isGameComplete = true;
-      const results = onGameComplete(swipeCount);
+      const results = onGameComplete(swipeCount, usedSkip);
       // The results screen reports failures; this just marks it handled in
       // case the player undoes before that screen opens.
       results.catch(() => undefined);
@@ -209,6 +220,7 @@ export function createGameScreen<Results>(
     targetNumber.textContent = '0';
     targetBoardsRow.resetSatisfiedGoals();
     cancelResults();
+    usedSkip = false;
   };
   screen.append(
     header,
@@ -218,13 +230,31 @@ export function createGameScreen<Results>(
     actions
   );
 
-  if (import.meta.env.DEV || import.meta.env.VITE_DEBUG_KEYS === 'true') {
-    addDebugKeys(screen, () => {
-      const nextGoalIndex = level.targetBoards.findIndex(
-        (_, index) => !satisfiedGoalIndices.has(index)
-      );
-      if (nextGoalIndex !== -1) {
-        board.debugCompleteTarget(nextGoalIndex);
+  // Tester skip: completes the next unmatched target. Shown as a button
+  // (and the Space key) for local dev and subreddit mods only.
+  const skipNextTarget = (): void => {
+    const nextGoalIndex = level.targetBoards.findIndex(
+      (_, index) => !satisfiedGoalIndices.has(index)
+    );
+    if (nextGoalIndex !== -1) {
+      usedSkip = true;
+      board.debugCompleteTarget(nextGoalIndex);
+    }
+  };
+  const enableSkip = (): void => {
+    const skipButton = createTextButton('Skip', skipNextTarget);
+    skipButton.classList.add('skip-button');
+    skipButton.setAttribute('aria-label', 'Skip to the next target (testing)');
+    actions.classList.add('has-skip');
+    actions.append(skipButton);
+    addDebugKeys(screen, skipNextTarget);
+  };
+  if (import.meta.env.VITE_DEBUG_KEYS === 'true') {
+    enableSkip();
+  } else {
+    void canSkip.then((allowed) => {
+      if (allowed) {
+        enableSkip();
       }
     });
   }
@@ -256,7 +286,10 @@ export function createGameScreen<Results>(
     stopWatchingOverlap = watchHelpOverlap(screen, helpModal);
   };
   helpButton.addEventListener('click', openHelp);
-  openHelp();
+  if (!hasShownHowToPlayThisSession) {
+    hasShownHowToPlayThisSession = true;
+    openHelp();
+  }
 
   return screen;
 }
@@ -288,6 +321,12 @@ function watchHelpOverlap(screen: HTMLElement, modal: HTMLElement): () => void {
     if (!modal.isConnected) {
       return;
     }
+    const gapAboveInstruction = 20;
+    const bottom =
+      window.innerHeight -
+      instruction.getBoundingClientRect().top +
+      gapAboveInstruction;
+    modal.style.setProperty('--help-bottom', `${Math.max(0, bottom)}px`);
     screen.classList.toggle(
       'help-covers-instruction',
       overlaps(card, instruction)
@@ -308,16 +347,6 @@ function watchHelpOverlap(screen: HTMLElement, modal: HTMLElement): () => void {
     modal.removeEventListener('scroll', check);
     card.removeEventListener('animationend', check);
   };
-}
-
-/** A YYYY-MM-DD day as e.g. "Dec 2, 2026". */
-function formatPuzzleDay(day: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
 }
 
 // QA/debug keys, only in dev builds or with VITE_DEBUG_KEYS=true:
