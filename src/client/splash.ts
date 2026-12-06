@@ -61,7 +61,7 @@ for (let row = 0; row < boardSize; row += 1) {
 const getStride = (): number => {
   const gap = 8;
   const tileSize =
-    (backgroundBoard.clientWidth - gap * (boardSize - 1)) / boardSize;
+    (backgroundBoard.clientHeight - gap * (boardSize - 1)) / boardSize;
   return tileSize + gap;
 };
 
@@ -92,7 +92,7 @@ if (!reducedMotion.matches) {
   const moveDurationMs = 620;
   const moveBoard = (): void => {
     const axis = Math.random() < 0.5 ? 'row' : 'column';
-    const line = Math.floor(Math.random() * boardSize);
+    const line = Math.floor(Math.random() * (boardSize-2) + 1);
     const direction = Math.random() < 0.5 ? -1 : 1;
     const lineTiles = tiles.filter((tile) =>
       axis === 'row' ? tile.row === line : tile.column === line

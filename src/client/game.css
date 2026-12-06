@@ -1152,7 +1152,6 @@ button {
   grid-template-columns: repeat(var(--columns), var(--mini-tile));
   grid-auto-rows: var(--mini-tile);
   gap: 3px; /* Must match tileGap in createTargetBoardsRow. */
-  margin-bottom: 8px;
   opacity: 0.65;
   transition: opacity 250ms ease-out;
 }
@@ -1163,17 +1162,6 @@ button {
 
 .target-tile {
   border-radius: 3px;
-}
-
-.target-label {
-  color: #4b5563;
-  font-size: 13px;
-  font-weight: 700;
-  transition: color 250ms ease-out;
-}
-
-.target-card.is-satisfied .target-label {
-  color: #1c1c1c;
 }
 
 .game-actions {

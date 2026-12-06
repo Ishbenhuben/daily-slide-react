@@ -999,7 +999,7 @@ function createTargetBoardsRow(
     check: HTMLElement;
     miniTiles: { tile: HTMLElement; column: number; row: number }[];
   }[] = [];
-  targetBoards.forEach((targetBoard, index) => {
+  targetBoards.forEach((targetBoard) => {
     const card = createElement('div', 'target-card');
     const miniTiles: { tile: HTMLElement; column: number; row: number }[] = [];
     const grid = createElement('div', 'target-grid');
@@ -1027,11 +1027,7 @@ function createTargetBoardsRow(
     // Shown while the target is matched (see `.target-check` in game.css).
     const check = createElement('span', 'target-check');
     check.innerHTML = CHECK_ICON_SVG;
-    card.append(
-      check,
-      grid,
-      createElement('p', 'target-label', `Target ${index + 1}`)
-    );
+    card.append(check, grid);
     cards.push({ card, check, miniTiles });
     slots.append(card);
   });

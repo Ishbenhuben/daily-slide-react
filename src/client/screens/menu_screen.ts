@@ -142,7 +142,7 @@ function createDailyPuzzleCard(
   const playButton = createElement('button', 'daily-puzzle-play-button');
   playButton.type = 'button';
   playButton.append(
-    createElement('span', undefined, 'Play today'),
+    createElement('span', undefined, 'Play this day'),
     createChevronIcon('daily-puzzle-arrow')
   );
   playButton.addEventListener('click', onPlay);
