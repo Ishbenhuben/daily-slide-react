@@ -27,3 +27,9 @@ Built with [Devvit Web](https://developers.reddit.com/), Vite, TypeScript and Ho
 - `npm run dev`: playtest the app live on a test subreddit (`devvit playtest`).
 - `npm run deploy`: type-check, lint and upload a new version.
 - `npm run login`: log the CLI in to your Reddit account.
+- `npm run share-image`: re-render `assets/share-image.png` from the splash screen (needs `npm run dev:local` running). Commit and push it after changing the splash.
+- `npm run share-image:check`: check the share image and that the URL in `devvit.json` serves it.
+
+### Link preview image
+
+When a post is shared, apps like Messenger and Instagram show `assets/share-image.png` as the preview. `devvit.json` points each entrypoint's `styles.shareImageUrl` at the copy on GitHub's `main` branch, so a deploy picks it up with no extra steps. It applies to existing posts too. Chat apps cache previews, so links shared before may keep the old image for a while. To preview the card shapes locally, open `tools/share_image/preview.html` in a browser.

@@ -1,0 +1,105 @@
+<!doctype html>
+<!--
+  How the link preview image looks in the card shapes chat apps use.
+  Open this file in a browser after running capture.mjs. The titles are
+  examples; Reddit fills in the real post title.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Twistie link preview</title>
+    <style>
+      body {
+        margin: 32px;
+        background: #f2f2f5;
+        color: #1c1c1e;
+        font:
+          14px/1.35 -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
+      }
+      h2 {
+        margin: 32px 0 10px;
+        color: #6b6b70;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .card {
+        width: 340px;
+        overflow: hidden;
+        border-radius: 16px;
+        background: #fff;
+        box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+      }
+      .card img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 1.91;
+        object-fit: cover;
+      }
+      .card .text {
+        padding: 10px 12px 12px;
+      }
+      .title {
+        font-weight: 600;
+      }
+      .domain {
+        color: #6b6b70;
+        font-size: 12px;
+      }
+      .square {
+        width: 240px;
+      }
+      .square img {
+        aspect-ratio: 1;
+      }
+      .row {
+        display: flex;
+        width: 340px;
+        gap: 10px;
+        align-items: center;
+        padding: 8px;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+      }
+      .row img {
+        width: 64px;
+        height: 64px;
+        flex: none;
+        border-radius: 8px;
+        object-fit: cover;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>Large card (wide image)</h2>
+    <div class="card">
+      <img src="../../assets/share-image.png" alt="" />
+      <div class="text">
+        <div class="title">Twistie#62 - Dec 6, 2026</div>
+        <div class="domain">reddit.com</div>
+      </div>
+    </div>
+
+    <h2>Square crop</h2>
+    <div class="card square">
+      <img src="../../assets/share-image.png" alt="" />
+      <div class="text">
+        <div class="title">Twistie#62 - Dec 6, 2026</div>
+        <div class="domain">reddit.com</div>
+      </div>
+    </div>
+
+    <h2>Small thumbnail</h2>
+    <div class="row">
+      <img src="../../assets/share-image.png" alt="" />
+      <div>
+        <div class="title">Twistie#62 - Dec 6, 2026</div>
+        <div class="domain">reddit.com</div>
+      </div>
+    </div>
+  </body>
+</html>

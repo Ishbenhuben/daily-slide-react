@@ -13,6 +13,8 @@
     "lint": "eslint 'src/**/*.{ts,tsx}'",
     "login": "devvit login",
     "prettier": "prettier --write .",
+    "share-image": "node tools/share_image/capture.mjs",
+    "share-image:check": "node tools/share_image/check.mjs",
     "test:types": "tsc --build",
     "test:unit": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"src/**/*.test.ts\""
   },

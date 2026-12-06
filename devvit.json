@@ -6,10 +6,16 @@
     "entrypoints": {
       "default": {
         "inline": true,
-        "entry": "splash.html"
+        "entry": "splash.html",
+        "styles": {
+          "shareImageUrl": "https://raw.githubusercontent.com/Ishbenhuben/daily-slide-react/main/assets/share-image.png"
+        }
       },
       "game": {
-        "entry": "game.html"
+        "entry": "game.html",
+        "styles": {
+          "shareImageUrl": "https://raw.githubusercontent.com/Ishbenhuben/daily-slide-react/main/assets/share-image.png"
+        }
       }
     }
   },
