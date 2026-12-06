@@ -26,7 +26,7 @@ export type LeaderboardMode = "standard" | "challenge";
 
 export const DEFAULT_LEVEL_PARS: Readonly<Record<LeaderboardMode, number>> = {
   standard: 50,
-  challenge: 90,
+  challenge: 160,
 };
 
 /** Everyone who finished with the same move count. */
