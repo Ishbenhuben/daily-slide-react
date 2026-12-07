@@ -980,15 +980,8 @@ function createTargetBoardsRow(
     const card = createElement('div', 'target-card');
     const miniTiles: { tile: HTMLElement; column: number; row: number }[] = [];
     const grid = createElement('div', 'target-grid');
-    const tileGap = 3; // Must match the `.target-grid` gap in game.css.
-    const maxGridSize = 64;
-    const tileSize = Math.min(
-      16,
-      (maxGridSize - tileGap * (targetBoard.width - 1)) / targetBoard.width,
-      (maxGridSize - tileGap * (targetBoard.height - 1)) / targetBoard.height
-    );
     grid.style.setProperty('--columns', String(targetBoard.width));
-    grid.style.setProperty('--mini-tile', `${tileSize}px`);
+    grid.style.setProperty('--rows', String(targetBoard.height));
 
     for (let row = 0; row < targetBoard.height; row += 1) {
       for (let column = 0; column < targetBoard.width; column += 1) {
