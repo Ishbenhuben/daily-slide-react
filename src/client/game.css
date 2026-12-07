@@ -1023,6 +1023,8 @@ button {
 }
 
 .stat-card {
+  display: flex;
+  flex-direction: column;
   padding: 10px 16px 8px;
   border-radius: 14px;
   background: #ffffff;
@@ -1035,6 +1037,7 @@ button {
 }
 
 .stat-value {
+  margin-top: auto;
   font-size: 28px;
   font-weight: 700;
   line-height: 1.25;
