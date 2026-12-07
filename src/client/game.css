@@ -678,8 +678,13 @@ button {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-width: none;
   /* Room for bars to grow without clipping. */
   padding-top: 4px;
+}
+
+.leaderboard-body::-webkit-scrollbar {
+  display: none;
 }
 
 .leaderboard-message {

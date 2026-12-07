@@ -1,6 +1,5 @@
 import { GAME_COLORS } from '../managers/daily_level_manager';
 import { createElement, toCssColor } from './dom';
-import { createIconButton } from './icon';
 
 const [YELLOW = 0, RED = 0, BLUE = 0, GREEN = 0] = GAME_COLORS;
 
@@ -66,8 +65,7 @@ export function createHowToPlayModal({
   const header = createElement('header', 'how-to-play-header');
   const title = createElement('h2', 'how-to-play-title', 'How to play');
   title.id = 'how-to-play-title';
-  const closeButton = createIconButton('close', 'Close how to play', close);
-  header.append(title, closeButton);
+  header.append(title);
 
   const rules = createElement('ul', 'how-to-play-rules');
   rules.append(
