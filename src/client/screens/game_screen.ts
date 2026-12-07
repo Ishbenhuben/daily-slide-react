@@ -101,7 +101,7 @@ export function createGameScreen<Results>(
   helpButton.innerHTML = HELP_ICON_SVG;
   header.append(createBackButton(onBackToMenu), title, helpButton);
 
-  // Stats: moves so far, par, and targets matched.
+  // Stats: moves so far and par.
   const createStat = (label: string, value: HTMLElement): HTMLElement => {
     const card = createElement('div', 'stat-card');
     card.append(createElement('p', 'stat-label', label), value);
@@ -113,17 +113,10 @@ export function createGameScreen<Results>(
   movesValue.append(movesNumber);
   const parValue = createElement('p', 'stat-value stat-value-par');
   parValue.append(createElement('span', 'stat-number', String(level.par)));
-  const targetValue = createElement('p', 'stat-value');
-  const targetNumber = createElement('span', 'stat-number', '0');
-  targetValue.append(
-    targetNumber,
-    createElement('span', 'stat-total', `/${level.targetBoards.length}`)
-  );
   const stats = createElement('div', 'stat-row');
   stats.append(
     createStat('Moves', movesValue),
-    createStat('Par', parValue),
-    createStat('Target', targetValue)
+    createStat('Par', parValue)
   );
 
   const undoButton = createTextButton('Undo', () => {
@@ -143,13 +136,6 @@ export function createGameScreen<Results>(
 
   const targetBoardsRow = createTargetBoardsRow(level.targetBoards);
   const satisfiedGoalIndices = new Set<number>();
-  const showTargetCount = (): void => {
-    const count = String(satisfiedGoalIndices.size);
-    if (targetNumber.textContent !== count) {
-      targetNumber.textContent = count;
-      bump(targetNumber);
-    }
-  };
   // Set while every target is matched; undo or restart clears it.
   let isGameComplete = false;
   // Set once a tester skips a target; only restart clears it.
@@ -166,7 +152,6 @@ export function createGameScreen<Results>(
     if (undo && goalIndex !== undefined) {
       satisfiedGoalIndices.delete(goalIndex);
       targetBoardsRow.resetSatisfiedGoal(goalIndex);
-      showTargetCount();
       // Un-matching before the results screen opens keeps the player here.
       cancelResults();
 
@@ -181,7 +166,6 @@ export function createGameScreen<Results>(
     if (goalIndex !== undefined && newlySatisfied) {
       satisfiedGoalIndices.add(goalIndex);
       targetBoardsRow.markSatisfiedGoal(goalIndex);
-      showTargetCount();
     }
 
     const isComplete = satisfiedGoalIndices.size === level.targetBoards.length;
@@ -217,7 +201,6 @@ export function createGameScreen<Results>(
     swipeCount = 0;
     movesNumber.textContent = '0';
     satisfiedGoalIndices.clear();
-    targetNumber.textContent = '0';
     targetBoardsRow.resetSatisfiedGoals();
     cancelResults();
     usedSkip = false;
@@ -321,12 +304,6 @@ function watchHelpOverlap(screen: HTMLElement, modal: HTMLElement): () => void {
     if (!modal.isConnected) {
       return;
     }
-    const gapAboveInstruction = 20;
-    const bottom =
-      window.innerHeight -
-      instruction.getBoundingClientRect().top +
-      gapAboveInstruction;
-    modal.style.setProperty('--help-bottom', `${Math.max(0, bottom)}px`);
     screen.classList.toggle(
       'help-covers-instruction',
       overlaps(card, instruction)

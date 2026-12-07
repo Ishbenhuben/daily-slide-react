@@ -1014,7 +1014,7 @@ button {
 
 .stat-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 12px;
 }
 
@@ -1043,11 +1043,6 @@ button {
 /* inline-block so the bump animation's scale applies. */
 .stat-number {
   display: inline-block;
-}
-
-.stat-total {
-  color: #6b7280;
-  font-size: 20px;
 }
 
 /* The board centres in the spare height. */
@@ -1215,10 +1210,9 @@ button {
   inset: 0;
   z-index: 10;
   display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  /* --help-bottom is set in game_screen.ts. */
-  padding: 42px 20px var(--help-bottom, 184px);
+  flex-direction: column;
+  align-items: center;
+  padding: 20px;
   overflow-y: auto;
   background: rgb(28 28 28 / 0.45);
   animation: how-to-play-fade 160ms ease-out;
@@ -1233,7 +1227,8 @@ button {
 
 .how-to-play-card {
   position: relative;
-  margin-top: auto;
+  flex-shrink: 0;
+  margin: auto 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
