@@ -78,7 +78,8 @@ export function createGameScreen<Results>(
   /** Called once the celebration has played, with the submission. */
   onShowResults: (results: Promise<Results>) => void,
   /** Resolves true for testers (local dev, or a mod on Reddit). */
-  canSkip: Promise<boolean>
+  canSkip: Promise<boolean>,
+  personalBest?: number
 ): HTMLElement {
   const screen = createElement('div', 'screen game-screen');
 
@@ -118,6 +119,14 @@ export function createGameScreen<Results>(
     createStat('Moves', movesValue),
     createStat('Par', parValue)
   );
+  if (personalBest !== undefined) {
+    const personalBestValue = createElement('p', 'stat-value');
+    personalBestValue.append(
+      createElement('span', 'stat-number', String(personalBest))
+    );
+    stats.append(createStat('Personal Best', personalBestValue));
+    stats.classList.add('has-personal-best');
+  }
 
   const undoButton = createTextButton('Undo', () => {
     board.undo();

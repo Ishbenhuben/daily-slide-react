@@ -169,7 +169,11 @@ export class ScreenManager {
     );
   }
 
-  private showGame(level: Level, mode: LeaderboardMode): void {
+  private showGame(
+    level: Level,
+    mode: LeaderboardMode,
+    personalBest?: number
+  ): void {
     this.showScreen(
       createGameScreen(
         level,
@@ -178,7 +182,8 @@ export class ScreenManager {
         (moves, skipped) => this.submitScore(mode, moves, skipped),
         // The finished game gives way to the leaderboard, rising over it.
         (results) => this.showLeaderboard(mode, results, 'rise'),
-        this.canSkip
+        this.canSkip,
+        personalBest
       )
     );
   }
@@ -189,14 +194,29 @@ export class ScreenManager {
         ? this.dailyLevelManager.getStandardLevel()
         : this.dailyLevelManager.getChallengeLevel();
 
-    try {
-      level.par = await this.parManager.getPar(mode);
-    } catch (error) {
-      console.error(`Failed to load ${mode} par:`, error);
+    const [parResult, leaderboardResult] = await Promise.allSettled([
+      this.parManager.getPar(mode),
+      this.leaderboardManager.getLeaderboard(mode),
+    ]);
+    if (parResult.status === 'fulfilled') {
+      level.par = parResult.value;
+    } else {
+      console.error(`Failed to load ${mode} par:`, parResult.reason);
       showToast('Could not load the updated par; using the current value');
     }
 
-    this.showGame(level, mode);
+    let personalBest: number | undefined;
+    if (leaderboardResult.status === 'fulfilled') {
+      personalBest = leaderboardResult.value.player?.moves;
+    } else {
+      console.error(
+        `Failed to load ${mode} personal best:`,
+        leaderboardResult.reason
+      );
+      showToast('Could not load your personal best');
+    }
+
+    this.showGame(level, mode, personalBest);
   }
 
   /** Shares a Wordle-style summary of the player's result. */

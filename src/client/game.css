@@ -1018,6 +1018,10 @@ button {
   gap: 12px;
 }
 
+.stat-row.has-personal-best {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .stat-card {
   padding: 10px 16px 8px;
   border-radius: 14px;
@@ -1057,10 +1061,12 @@ button {
 
 .board-grid {
   --gap: 4px; /* Must match TILE_GAP in game_screen.ts. */
-  --tile-size: min(
-    96px,
-    (100cqw - var(--gap) * (var(--columns) - 1)) / var(--columns),
-    (100cqh - var(--gap) * (var(--rows) - 1)) / var(--rows)
+  --tile-size: max(
+    0px,
+    min(
+      (100cqw - 100px - var(--gap) * (var(--columns) - 1)) / var(--columns),
+      (100cqh - 100px - var(--gap) * (var(--rows) - 1)) / var(--rows)
+    )
   );
   --stride: calc(var(--tile-size) + var(--gap));
   position: relative;
