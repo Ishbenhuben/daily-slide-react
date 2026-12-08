@@ -16,8 +16,12 @@ import {
   prefersReducedMotion,
   pulse,
   ripple,
+  RIPPLE_STEP_MS,
   swapColor,
 } from './juice';
+import { unlockAudio } from '../audio/context';
+import { playLockClick, playPopRun, playSuccess } from '../audio/samples';
+import { createDragSwish } from '../audio/swish';
 
 // Must match the `.board-grid` gap in game.css.
 const TILE_GAP = 4;
@@ -423,6 +427,7 @@ function createBoard(
         cellStride: number;
       }
     | undefined;
+  const swish = createDragSwish();
   const tiles: HTMLDivElement[] = [];
   let wrapTiles: PlacedTile[] = [];
   const undoHistory: {
@@ -609,6 +614,10 @@ function createBoard(
       }
     }
     const duration = ripple(steppedTiles);
+    playPopRun(
+      new Set(steppedTiles.map(({ step }) => step)).size,
+      RIPPLE_STEP_MS
+    );
     if (duration > 0) {
       grid.classList.add('is-celebrating');
       celebrationTimer = window.setTimeout(stopCelebration, duration);
@@ -621,6 +630,8 @@ function createBoard(
     if (!drag || event.pointerId !== drag.pointerId || allGoalsSatisfied) {
       return;
     }
+    const stepX = event.clientX - drag.lastX;
+    const stepY = event.clientY - drag.lastY;
     drag.lastX = event.clientX;
     drag.lastY = event.clientY;
     const deltaX = drag.lastX - drag.x;
@@ -638,6 +649,11 @@ function createBoard(
       addWrapTiles(drag.axis, drag);
     }
 
+    swish.move(
+      { time: event.timeStamp, x: event.clientX, y: event.clientY },
+      drag.axis === 'row' ? stepX : stepY
+    );
+
     const distance = drag.axis === 'row' ? deltaX : deltaY;
     const period = (drag.axis === 'row' ? columns : rows) * drag.cellStride;
     const offset = distance % period;
@@ -653,6 +669,7 @@ function createBoard(
       return;
     }
     dragStart = undefined;
+    swish.stop();
     if (grid.hasPointerCapture(drag.pointerId)) {
       grid.releasePointerCapture(drag.pointerId);
     }
@@ -725,6 +742,8 @@ function createBoard(
             axis === 'row' ? drag.row : drag.column,
             shift > 0 ? 1 : -1
           );
+        } else {
+          playLockClick();
         }
         setInputEnabled(!allGoalsSatisfied);
         onControlsChanged(undoHistory.length > 0);
@@ -750,6 +769,7 @@ function createBoard(
       return;
     }
     dragStart = undefined;
+    swish.stop();
     if (grid.hasPointerCapture(drag.pointerId)) {
       grid.releasePointerCapture(drag.pointerId);
     }
@@ -770,6 +790,7 @@ function createBoard(
     if (allGoalsSatisfied) {
       return;
     }
+    unlockAudio();
 
     // The slot under the pointer, worked out from the grid rather than the
     // pressed element (which may be a tile mid-slide or a wrap copy).
@@ -788,6 +809,10 @@ function createBoard(
       axis: undefined,
       cellStride,
     };
+    swish.start(
+      { time: event.timeStamp, x: event.clientX, y: event.clientY },
+      cellStride
+    );
     // Keep receiving move/up events even when the pointer leaves the grid.
     grid.setPointerCapture(event.pointerId);
   };
@@ -1047,10 +1072,11 @@ function createTargetBoardsRow(
     // Waits for the last match's card pop and mini-grid ripple to finish,
     // so the wave is its own beat; cards overlap so it reads as one wave.
     celebrateAllGoals: () => {
+      const startMs = 520;
+      playSuccess(prefersReducedMotion() ? 0 : startMs);
       if (prefersReducedMotion()) {
         return 0;
       }
-      const startMs = 520;
       const staggerMs = 110;
       cards.forEach(({ card }, index) => {
         lift(card, startMs + index * staggerMs);

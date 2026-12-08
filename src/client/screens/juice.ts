@@ -121,7 +121,7 @@ export function reveal(element: Element): void {
   );
 }
 
-const RIPPLE_STEP_MS = 45;
+export const RIPPLE_STEP_MS = 45;
 const RIPPLE_POP_MS = 300;
 
 /**

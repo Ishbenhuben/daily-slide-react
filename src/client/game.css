@@ -108,6 +108,28 @@ button {
   left: 16px;
 }
 
+/* Tint over any background colour, including transparent. */
+
+@media (hover: hover) {
+  button:hover:not(:disabled, [aria-disabled="true"]) {
+    background-image: linear-gradient(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.06));
+  }
+}
+
+button:active:not(:disabled, [aria-disabled="true"]) {
+  background-image: linear-gradient(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.16));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button {
+    transition: scale 140ms ease-out;
+  }
+
+  button:active:not(:disabled, [aria-disabled="true"]) {
+    scale: 0.97;
+  }
+}
+
 /* Menu */
 
 .menu-screen button {
@@ -666,7 +688,8 @@ button {
   cursor: pointer;
   transition:
     background-color 200ms ease-out,
-    color 200ms ease-out;
+    color 200ms ease-out,
+    scale 140ms ease-out;
 }
 
 .segmented-tab.is-selected {
@@ -1294,14 +1317,6 @@ button {
   cursor: pointer;
 }
 
-.how-to-play-start:hover {
-  background: #3366cc;
-}
-
-.how-to-play-start:active {
-  transform: translateY(2px);
-}
-
 .how-to-play-start:focus-visible {
   outline: 3px solid #20232d;
   outline-offset: 3px;
@@ -1590,21 +1605,6 @@ button {
   /* The Play arrow leans forward every few seconds until today's done. */
   .daily-puzzle-play-button.is-nudging .daily-puzzle-arrow {
     animation: play-arrow-nudge 3600ms ease-in-out infinite;
-  }
-
-  /* Press feedback: a slight squash, like the game's buttons. */
-  .daily-puzzle-play-button,
-  .mode-button,
-  .community-challenges-card,
-  .make-your-own-button {
-    transition: scale 140ms ease-out;
-  }
-
-  .daily-puzzle-play-button:active,
-  .mode-button:active,
-  .community-challenges-card:active,
-  .make-your-own-button:active {
-    scale: 0.97;
   }
 }
 
