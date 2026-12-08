@@ -1091,7 +1091,7 @@ button:active:not(:disabled, [aria-disabled="true"]) {
     0px,
     min(
       (100cqw - 100px - var(--gap) * (var(--columns) - 1)) / var(--columns),
-      (100cqh - 100px - var(--gap) * (var(--rows) - 1)) / var(--rows)
+      (100cqh - 80px - var(--gap) * (var(--rows) - 1)) / var(--rows)
     )
   );
   --stride: calc(var(--tile-size) + var(--gap));
