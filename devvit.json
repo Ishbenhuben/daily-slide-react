@@ -64,6 +64,6 @@
     "dev": "vite build --watch"
   },
   "dev": {
-    "subreddit": "dailyslidereactt_dev2"
+    "subreddit": "twistie"
   }
 }

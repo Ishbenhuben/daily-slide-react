@@ -42,7 +42,7 @@ export function formatPuzzleDate(puzzleDate: string): string {
 }
 
 export function getPuzzleNumber(puzzleDate: string): number {
-  const epochTime = new Date('2026-12-06T00:00:00.000Z').getTime();
+  const epochTime = new Date('2026-12-01T00:00:00.000Z').getTime();
   const puzzleTime = new Date(`${puzzleDate}T00:00:00.000Z`).getTime();
   const millisecondsPerDay = 24 * 60 * 60 * 1000;
 
