@@ -1,29 +1,33 @@
 import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
-import { context } from '@devvit/web/server';
-import { createPost } from '../core/post';
 
 export const menu = new Hono();
 
 menu.post('/post-create', async (c) => {
-  try {
-    const post = await createPost();
-
-    return c.json<UiResponse>(
-      {
-        navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.id}`,
+  const puzzleDate = new Date().toISOString().slice(0, 10);
+  return c.json<UiResponse>(
+    {
+      showForm: {
+        name: 'createPuzzleForm',
+        form: {
+          title: 'Create a puzzle post',
+          description: 'Choose the puzzle date for this post.',
+          acceptLabel: 'Create post',
+          fields: [
+            {
+              name: 'puzzleDate',
+              label: 'Puzzle date',
+              helpText: 'Use YYYY-MM-DD',
+              type: 'string',
+              required: true,
+            },
+          ],
+        },
+        data: { puzzleDate },
       },
-      200
-    );
-  } catch (error) {
-    console.error(`Error creating post: ${error}`);
-    return c.json<UiResponse>(
-      {
-        showToast: 'Failed to create post',
-      },
-      400
-    );
-  }
+    },
+    200
+  );
 });
 
 menu.post('/example-form', async (c) => {

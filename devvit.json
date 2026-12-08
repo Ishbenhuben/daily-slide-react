@@ -30,7 +30,7 @@
     "items": [
       {
         "label": "Create a new post",
-        "description": "Post today's puzzle.",
+        "description": "Choose a date and post a puzzle.",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
@@ -45,6 +45,7 @@
     ]
   },
   "forms": {
+    "createPuzzleForm": "/internal/form/create-puzzle",
     "exampleForm": "/internal/form/example-submit"
   },
   "triggers": {

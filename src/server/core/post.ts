@@ -13,9 +13,13 @@ export const createPost = async (puzzleDate = getCurrentUtcDay()) => {
     throw new Error('Subreddit name is required to create a daily post');
   }
 
+  const puzzleNumber = getPuzzleNumber(puzzleDate);
+  const puzzleTitle =
+    puzzleNumber >= 1 ? `Twistie#${puzzleNumber} - ` : 'Twistie - ';
+
   return await reddit.submitCustomPost({
     subredditName,
-    title: `Twistie#${getPuzzleNumber(puzzleDate)} - ${formatPuzzleDate(puzzleDate)}`,
+    title: `${puzzleTitle}${formatPuzzleDate(puzzleDate)}`,
     entry: 'default',
     postData: { puzzleDate },
   });

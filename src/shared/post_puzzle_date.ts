@@ -3,24 +3,33 @@ export function getPostPuzzleDate(puzzleDate: unknown): string | undefined {
     return undefined;
   }
 
-  if (
-    typeof puzzleDate !== 'string' ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(puzzleDate)
-  ) {
+  if (typeof puzzleDate !== 'string') {
     console.error('The current post has an invalid puzzleDate:', puzzleDate);
     return undefined;
   }
 
-  const parsedDate = new Date(`${puzzleDate}T00:00:00.000Z`);
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(puzzleDate.trim());
+  if (!match) {
+    console.error('The current post has an invalid puzzleDate:', puzzleDate);
+    return undefined;
+  }
+
+  const [, year, month, day] = match;
+  if (!year || !month || !day) {
+    return undefined;
+  }
+  const normalizedDate =
+    `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+  const parsedDate = new Date(`${normalizedDate}T00:00:00.000Z`);
   if (
     !Number.isFinite(parsedDate.getTime()) ||
-    parsedDate.toISOString().slice(0, 10) !== puzzleDate
+    parsedDate.toISOString().slice(0, 10) !== normalizedDate
   ) {
     console.error('The current post has an invalid puzzleDate:', puzzleDate);
     return undefined;
   }
 
-  return puzzleDate;
+  return normalizedDate;
 }
 
 export function formatPuzzleDate(puzzleDate: string): string {
