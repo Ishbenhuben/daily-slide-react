@@ -8,7 +8,7 @@ import { ParManager } from './par_manager';
 import { StreakManager } from './streak_manager';
 import type { LeaderboardMode, LeaderboardResponse } from '../../shared/api';
 import { getChallenge, type Challenge } from '../challenge';
-import { isNativeApp, shareResult } from '../share';
+import { shareResult } from '../share';
 import { getPuzzleNumber } from '../../shared/post_puzzle_date';
 import type { Level } from './game_manager';
 import { createGameScreen } from '../screens/game_screen';
@@ -258,9 +258,6 @@ export class ScreenManager {
     mode: LeaderboardMode,
     moves: number
   ): Promise<string | undefined> {
-    if (isNativeApp()) {
-      return Promise.resolve(undefined);
-    }
     const key = `${mode}:${moves}`;
     let link = this.challengeLinks.get(key);
     if (!link) {

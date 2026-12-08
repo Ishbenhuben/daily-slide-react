@@ -59,6 +59,7 @@ export async function shareResult(
   details: ShareDetails
 ): Promise<ShareOutcome> {
   if (isNativeApp()) {
+    await copyToClipboard(buildShareText(details));
     try {
       await showShareSheet({
         title: 'Twistie',
