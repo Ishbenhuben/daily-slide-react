@@ -616,7 +616,7 @@ button {
 
 .leaderboard-header {
   display: grid;
-  grid-template-columns: 44px 1fr 44px;
+  grid-template-columns: 44px 1fr 98px;
   align-items: center;
 }
 

@@ -13,6 +13,8 @@ export const ICONS = {
   ).href,
   restart: new URL('../assets/icons/restart.svg?no-inline', import.meta.url)
     .href,
+  refresh: new URL('../assets/icons/refresh.svg?no-inline', import.meta.url)
+    .href,
   settings: new URL('../assets/icons/settings.svg?no-inline', import.meta.url)
     .href,
   share: new URL('../assets/icons/share.svg?no-inline', import.meta.url).href,

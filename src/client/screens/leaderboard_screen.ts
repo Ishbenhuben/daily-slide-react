@@ -7,6 +7,7 @@ import type {
 import { createBackButton } from './back_button';
 import { createElement } from './dom';
 import { createIconButton } from './icon';
+import { setButtonDisabled } from './button';
 import { crossfadeText, growUp, riseIn } from './juice';
 import { getBetterThanPercent } from '../share';
 import {
@@ -70,10 +71,20 @@ export function createLeaderboardScreen(
     createElement('h1', 'leaderboard-title', 'Leaderboard'),
     createElement('p', 'leaderboard-subtitle', options.subtitle)
   );
+  const headerActions = createElement('div', 'header-actions');
+  const reloadButton = createIconButton(
+    'refresh',
+    'Reload leaderboard',
+    () => void load(selectedMode)
+  );
+  headerActions.append(
+    reloadButton,
+    createIconButton('share', 'Share results', () => options.onShare(shown))
+  );
   header.append(
     createBackButton(options.onBack),
     heading,
-    createIconButton('share', 'Share results', () => options.onShare(shown))
+    headerActions
   );
 
   const tabs = createElement('div', 'segmented-tabs');
@@ -107,6 +118,7 @@ export function createLeaderboardScreen(
       .then((response) => ({ response }))
   ): Promise<void> {
     const id = ++loadId;
+    setButtonDisabled(reloadButton, true);
     shown = undefined;
     selectedMode = mode;
     for (const { mode: tabMode, button } of tabButtons) {
@@ -148,6 +160,9 @@ export function createLeaderboardScreen(
         retry
       );
       renderFooter(footer, undefined, 0, 'Unavailable right now');
+    }
+    if (id === loadId) {
+      setButtonDisabled(reloadButton, false);
     }
   }
 
